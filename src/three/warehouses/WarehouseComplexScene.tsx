@@ -46,6 +46,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   const hoveredZoneRef = useRef<string | null>(null);
 
   const interior = useRef<ReturnType<typeof createInterior> | null>(null);
+  const [entering, setEntering] = useState(false);
   const [inside, setInside] = useState(false);
   const exitInterior = useRef<() => void>(() => {});
 
@@ -249,12 +250,65 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       pollTimerId = window.setTimeout(poll, 5);
     }
 
+    // A separate camera leaves the user's orbit, pan and zoom intact on return.
+    const approach = camera.clone();
+    const look = new THREE.Vector3();
+    const pickedPoint = new THREE.Vector3();
+    let entry: {
+      building: THREE.Object3D;
+      zone: string;
+      target: THREE.Vector3;
+      destination: THREE.Vector3;
+      progress: number;
+    } | null = null;
+    let cover: HTMLCanvasElement | null = null;
+
+    function renderEntry(dt: number) {
+      if (!entry) return;
+      entry.progress = Math.min(1, entry.progress + dt / .85);
+      const t = THREE.MathUtils.smootherstep(entry.progress, 0, 1);
+      approach.position.lerpVectors(camera.position, entry.destination, t);
+      approach.lookAt(look.lerpVectors(controls.target, entry.target, t));
+      renderer.render(scene, approach);
+      if (entry.progress < 1) return;
+
+      // Capture the last exterior frame while the WebGL drawing buffer is valid.
+      // Only the interior needs to render during the crossfade.
+      const canvas = renderer.domElement;
+      const snapshot = document.createElement('canvas');
+      snapshot.width = canvas.width;
+      snapshot.height = canvas.height;
+      snapshot.getContext('2d')?.drawImage(canvas, 0, 0);
+      snapshot.className = 'absolute inset-0 z-10 h-full w-full pointer-events-none';
+      container?.appendChild(snapshot);
+      cover = snapshot;
+      const room = createInterior(entry.building, entry.zone, canvas);
+      interior.current = room;
+      entry = null;
+      renderer.render(room.scene, room.camera);
+      const fade = snapshot.animate([
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(1.055)' },
+      ], { duration: 480, easing: 'ease-in-out', fill: 'forwards' });
+      fade.onfinish = () => {
+        if (disposed || cover !== snapshot) return;
+        snapshot.remove();
+        cover = null;
+        setEntering(false);
+        setInside(true);
+      };
+    }
+
     function tick() {
       if (disposed) return;
 
-      if (interior.current) {
-        interior.current.update(clock.getDelta());
-        renderer.render(interior.current.scene, interior.current.camera);
+      if (entry || interior.current) {
+        const dt = clock.getDelta();
+        if (entry) renderEntry(Math.min(.12, dt));
+        else if (interior.current) {
+          interior.current.update(dt);
+          renderer.render(interior.current.scene, interior.current.camera);
+        }
         if (isSoftwareGl) afterDraw(tick);
         else frameId = requestAnimationFrame(tick);
         return;
@@ -356,6 +410,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(instance.interactiveTargets, true);
       const hit = hits.find((h) => typeof h.object.userData.zoneId === 'string');
+      if (hit) pickedPoint.copy(hit.point);
       return (hit?.object.userData.zoneId as string | undefined) ?? null;
     };
 
@@ -365,7 +420,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (interior.current) return;
+      if (entry || interior.current) return;
       pointerCurr.set(event.clientX, event.clientY);
       if (pointerDown.distanceTo(pointerCurr) > 6) {
         pointerDragged = true;
@@ -384,8 +439,12 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     };
 
     exitInterior.current = () => {
-      if (!interior.current) return;
-      interior.current.dispose();
+      if (!entry && !interior.current) return;
+      entry = null;
+      cover?.remove();
+      cover = null;
+      setEntering(false);
+      interior.current?.dispose();
       interior.current = null;
       renderer.domElement.style.touchAction = 'none';
       controls.enabled = true;
@@ -398,7 +457,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     window.addEventListener('keydown', onKey);
 
     const onPointerUp = (event: PointerEvent) => {
-      if (interior.current || pointerDragged || !event.isPrimary || event.button !== 0) return;
+      if (entry || interior.current || pointerDragged || !event.isPrimary || event.button !== 0) return;
       const zone = pickZoneAt(event.clientX, event.clientY);
       const building = instance.interactiveTargets.find(target =>
         target.userData.zoneId === zone && target.userData.floorPlan);
@@ -407,9 +466,26 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
         controls.enabled = false;
         hoveredZoneRef.current = null;
         instance.setHighlightedZones(null, selectedZoneRef.current);
-        interior.current = createInterior(building, zone, renderer.domElement);
-        renderer.domElement.style.cursor = 'grab';
-        setInside(true);
+        const canvas = renderer.domElement;
+        canvas.style.cursor = 'grab';
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          interior.current = createInterior(building, zone, canvas);
+          setInside(true);
+          return;
+        }
+        const bounds = new THREE.Box3().setFromObject(building);
+        const target = bounds.getCenter(new THREE.Vector3());
+        // Follow the clicked wing rather than aiming into the yard of an L-shaped hall.
+        target.lerp(pickedPoint, building.userData.floorPlan.length > 1 ? .8 : .25);
+        const offset = camera.position.clone().sub(controls.target);
+        const size = bounds.getSize(new THREE.Vector3());
+        const distance = Math.min(offset.length() * .64, Math.max(size.x, size.z) * 1.18);
+        offset.normalize();
+        offset.y = Math.max(.65, offset.y);
+        const destination = target.clone().add(offset.setLength(distance));
+        approach.copy(camera);
+        entry = { building, zone, target, destination, progress: 0 };
+        setEntering(true);
         return;
       }
       setSelectedZone(zone);
@@ -430,6 +506,8 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       const h = container.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      approach.aspect = camera.aspect;
+      approach.updateProjectionMatrix();
       renderer.setSize(w, h);
       interior.current?.resize();
     };
@@ -437,6 +515,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
 
     return () => {
       disposed = true;
+      cover?.remove();
       window.removeEventListener('keydown', onKey);
       interior.current?.dispose();
       interior.current = null;
@@ -480,7 +559,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
         </div>
       )}
 
-      {inside && interior.current ? (
+      {entering ? null : inside && interior.current ? (
         <div className="pointer-events-none absolute inset-0 z-30 text-slate-900">
           <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2">
             <button type="button" onClick={() => exitInterior.current()}
