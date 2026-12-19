@@ -240,10 +240,10 @@ function MapDashboard({ logout }: { logout: () => void }) {
     };
   }, []);
 
-  const handleFlyTo = useCallback((req: Omit<CameraFlyRequest, 'id'>): number => {
+  const handleFlyTo = useCallback((req: SharedCameraView, overview = false): number => {
     const id = Date.now() + Math.random();
     sharedViewRef.current = { ...req };
-    setFlyRequest({ ...req, id });
+    setFlyRequest({ ...req, id, overview });
     return id;
   }, []);
 
@@ -569,7 +569,12 @@ function MapDashboard({ logout }: { logout: () => void }) {
   );
 
   const handleFocusLandmarkFromPanel = useCallback(
-    (lm: KonaweBuildingLandmark) => {
+    (lm: KonaweBuildingLandmark, overview = false) => {
+      if (overview) {
+        pendingZoomWarehouseRef.current = null;
+        pendingZoomMillRef.current = null;
+        if (postZoomTimerRef.current !== null) window.clearTimeout(postZoomTimerRef.current);
+      }
       setSelectedPoi(landmarkToGeoPoi(lm));
       handleFlyTo({
         lat: lm.lat,
@@ -578,7 +583,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
         headingDeg: sharedViewRef.current.headingDeg,
         pitchDeg: Math.max(28, Math.min(48, sharedViewRef.current.pitchDeg)),
         fovDeg: sharedViewRef.current.fovDeg,
-      });
+      }, overview);
     },
     [handleFlyTo]
   );
@@ -929,7 +934,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
   return (
     <>
       {activeScene === 'map' ? (
-        <DashboardLayout locations={landmarks} focus={handleFocusLandmarkFromPanel} logout={logout}>
+        <DashboardLayout locations={landmarks} focus={lm => handleFocusLandmarkFromPanel(lm, true)} logout={logout}>
           {mapContent}
         </DashboardLayout>
       ) : activeWarehouseLandmark && activeWarehouseDefinition ? (

@@ -81,6 +81,7 @@ export interface SharedCameraView {
 }
 
 export interface CameraFlyRequest extends SharedCameraView {
+  overview?: boolean;
   id: number;
 }
 
@@ -1251,7 +1252,35 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
     const spinner = poiAnchors.find(anchor => anchor.spinner)?.spinner;
     const spinnerBounds = new THREE.Sphere();
 
+    // Interpolate zoom logarithmically so the last metres feel as smooth as the climb.
+    function overviewFlight(destination: THREE.Vector3, endDistance: number, endPolar: number) {
+      const origin = controls.target.clone();
+      const span = origin.distanceTo(destination);
+      if (span < 0.015 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+
+      const offset = new THREE.Spherical().setFromVector3(camera.position.clone().sub(origin));
+      const peak = Math.min(controls.maxDistance, Math.max(offset.radius * 1.12, span * 1.5, endDistance * 2));
+      const duration = Math.min(3400, 1650 + 360 * Math.log1p(span));
+      const { smoothstep, lerp } = THREE.MathUtils;
+      const startDistance = offset.radius;
+      const startPolar = offset.phi;
+      let start: number | undefined;
+
+      return (now: number) => {
+        start ??= now;
+        const t = Math.min(1, (now - start) / duration);
+        const up = smoothstep(t, 0, 0.46);
+        const down = smoothstep(t, 0.54, 1);
+        controls.target.lerpVectors(origin, destination, smoothstep(t, 0.29, 0.71));
+        offset.radius = startDistance * (peak / startDistance) ** up * (endDistance / peak) ** down;
+        offset.phi = lerp(lerp(startPolar, 0.22, up), endPolar, down);
+        camera.position.setFromSpherical(offset).add(controls.target);
+        return t === 1;
+      };
+    }
+
     const flyState = {
+      overview: null as ReturnType<typeof overviewFlight>,
       active: false,
       activeFlyId: null as number | null,
       targetCamPos: new THREE.Vector3(),
@@ -1524,23 +1553,29 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
         elapsedSec += animationOnly ? Math.min(.5, frameSeconds) : dt;
 
         if (flyState.active) {
-          const lambda = 6.2;
-          camera.position.x = THREE.MathUtils.damp(camera.position.x, flyState.targetCamPos.x, lambda, dt);
-          camera.position.y = THREE.MathUtils.damp(camera.position.y, flyState.targetCamPos.y, lambda, dt);
-          camera.position.z = THREE.MathUtils.damp(camera.position.z, flyState.targetCamPos.z, lambda, dt);
+          let finished = false;
+          if (flyState.overview) {
+            finished = flyState.overview(now);
+          } else {
+            const lambda = 6.2;
+            camera.position.x = THREE.MathUtils.damp(camera.position.x, flyState.targetCamPos.x, lambda, dt);
+            camera.position.y = THREE.MathUtils.damp(camera.position.y, flyState.targetCamPos.y, lambda, dt);
+            camera.position.z = THREE.MathUtils.damp(camera.position.z, flyState.targetCamPos.z, lambda, dt);
 
-          controls.target.x = THREE.MathUtils.damp(controls.target.x, flyState.targetLookAt.x, lambda, dt);
-          controls.target.y = THREE.MathUtils.damp(controls.target.y, flyState.targetLookAt.y, lambda, dt);
-          controls.target.z = THREE.MathUtils.damp(controls.target.z, flyState.targetLookAt.z, lambda, dt);
+            controls.target.x = THREE.MathUtils.damp(controls.target.x, flyState.targetLookAt.x, lambda, dt);
+            controls.target.y = THREE.MathUtils.damp(controls.target.y, flyState.targetLookAt.y, lambda, dt);
+            controls.target.z = THREE.MathUtils.damp(controls.target.z, flyState.targetLookAt.z, lambda, dt);
 
+            finished = camera.position.distanceTo(flyState.targetCamPos) < 0.035 &&
+              controls.target.distanceTo(flyState.targetLookAt) < 0.035;
+          }
           if (Math.abs(camera.fov - flyState.targetFov) > 0.05) {
-            camera.fov = THREE.MathUtils.damp(camera.fov, flyState.targetFov, lambda, dt);
+            camera.fov = THREE.MathUtils.damp(camera.fov, flyState.targetFov, 6.2, dt);
             camera.updateProjectionMatrix();
           }
 
-          const distPos = camera.position.distanceTo(flyState.targetCamPos);
-          const distTgt = controls.target.distanceTo(flyState.targetLookAt);
-          if (distPos < 0.035 && distTgt < 0.035) {
+          if (finished) {
+            flyState.overview = null;
             flyState.active = false;
             const completedFlyId = flyState.activeFlyId;
             flyState.activeFlyId = null;
@@ -1882,6 +1917,9 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
           z + Math.cos(hRad) * Math.cos(pRad) * d
         );
         flyState.targetFov = Math.max(20, Math.min(65, req.fovDeg));
+        flyState.overview = req.overview
+          ? overviewFlight(flyState.targetLookAt, d, Math.PI / 2 - pRad)
+          : null;
         flyState.activeFlyId = req.id;
         flyState.active = true;
         requestRender();

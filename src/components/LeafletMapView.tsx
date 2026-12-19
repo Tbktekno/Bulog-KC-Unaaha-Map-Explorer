@@ -622,7 +622,12 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
       propsRef.current.onFlyComplete?.(flyId);
     };
     map.once('moveend', onEnd);
-    map.flyTo([flyRequest.lat, flyRequest.lon], targetZ, { duration: 0.85 });
+    const destination = L.latLng(flyRequest.lat, flyRequest.lon);
+    // Leaflet flyTo already follows a zoom-out / zoom-in curve.
+    const duration = flyRequest.overview
+      ? Math.min(3.4, 1.65 + 0.36 * Math.log1p(curCenter.distanceTo(destination) / 1000))
+      : 0.85;
+    map.flyTo(destination, targetZ, { duration });
 
     return () => {
       settled = true;
