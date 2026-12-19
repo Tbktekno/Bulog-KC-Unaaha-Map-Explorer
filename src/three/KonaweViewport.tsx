@@ -120,7 +120,7 @@ interface KonaweViewportProps {
   googleDestinationLabel?: string | null;
   googleMetricsFromOrigin?: Record<string, LandmarkPairMetric>;
   activeGoogleRoutePath?: LeafletRoutePathResult | null;
-  onHoverTelemetry: (data: HoverTelemetry | null) => void;
+  onHoverTelemetry?: (data: HoverTelemetry | null) => void;
   onSelectPoi: (poi: GeoPoi | null) => void;
   onAddMeasurePoint: (pt: Omit<MeasurePoint, 'id'>) => void;
   onMoveLandmark: (label: string, lat: number, lon: number) => void;
@@ -456,7 +456,9 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
     // Neutral PMREM environment so the PBR rice-mill materials get believable
     // metal/glass reflections. Toon-shaded map objects ignore this setting.
     const landmarkEnvPmrem = new THREE.PMREMGenerator(renderer);
-    const landmarkEnvTex = landmarkEnvPmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const environment = new RoomEnvironment();
+    const landmarkEnvTex = landmarkEnvPmrem.fromScene(environment, 0.04).texture;
+    environment.dispose();
     landmarkEnvPmrem.dispose();
     scene.environment = landmarkEnvTex;
 
@@ -618,7 +620,10 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
 
       const baseZoom = activeAtlas?.zoom ?? 10;
       if (targetZoom <= baseZoom) {
-        detailPatchMesh.visible = false;
+        if (detailPatchMesh.visible) {
+          detailPatchMesh.visible = false;
+          requestRender();
+        }
         lastDetailKey = '';
         return;
       }
@@ -650,6 +655,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       detailPatchMat.needsUpdate = true;
       detailPatchMesh.visible = true;
       prevTex?.dispose();
+      requestRender();
     }
 
     function scheduleDetailRefresh(force = false) {
@@ -986,6 +992,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
     const landmarkHitMeshes: THREE.Mesh[] = [];
 
     interface LandmarkAnchor {
+      isMill: boolean;
       poi: GeoPoi;
       x: number;
       z: number;
@@ -1006,8 +1013,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
 
       const isOffice = lm.buildingType === 'office';
       const isMill = lm.buildingType === 'mill';
-      const model = isMill ? millLandmarkRig.group : isOffice ? officeModel : warehouseModel;
-      group.add(model.clone(true));
+      if (!isMill) group.add((isOffice ? officeModel : warehouseModel).clone(true));
       const baseTopY = isMill ? millLandmarkRig.topY : isOffice ? 1.12 : 0.88;
 
       const hitMesh = new THREE.Mesh(landmarkHitGeo, hitMat);
@@ -1024,6 +1030,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
         poi,
         x,
         z,
+        isMill,
         baseTopY,
         currentScale: 0.54,
         currentLabelScale: 1,
@@ -1031,6 +1038,43 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
         hitMesh,
       };
     });
+
+    // Keep individual hit targets and labels, but draw the mills once per material.
+    const mills = landmarkAnchors.filter(anchor => anchor.isMill);
+    const millModel = millLandmarkRig.group;
+    millModel.updateMatrix();
+    const millBatches = millModel.children.filter(child => child instanceof THREE.Mesh).map(source => {
+      const batch = new THREE.InstancedMesh(source.geometry, source.material, mills.length);
+      batch.castShadow = source.castShadow;
+      batch.receiveShadow = source.receiveShadow;
+      batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      batch.frustumCulled = false; // Cull individual mills before submitting the batch.
+      landmarkGroup.add(batch);
+      return batch;
+    });
+    const viewFrustum = new THREE.Frustum();
+    const viewMatrix = new THREE.Matrix4();
+    const millMatrix = new THREE.Matrix4();
+    const millBounds = new THREE.Sphere();
+    function syncMills() {
+      camera.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      let count = 0;
+      for (const {group} of mills) {
+        if (!group.visible) continue;
+        millBounds.center.copy(group.position);
+        millBounds.radius = group.scale.x * 2;
+        if (!viewFrustum.intersectsSphere(millBounds)) continue;
+        group.updateMatrix();
+        millMatrix.multiplyMatrices(group.matrix, millModel.matrix);
+        for (const batch of millBatches) batch.setMatrixAt(count, millMatrix);
+        count++;
+      }
+      for (const batch of millBatches) {
+        batch.count = count;
+        batch.instanceMatrix.needsUpdate = true;
+      }
+    }
 
     function syncRouteFocusedLandmarkVisibility(route: LeafletRoutePathResult | null) {
       const routeFocusSet = route ? new Set([route.originLabel, route.destinationLabel]) : null;
@@ -1202,7 +1246,10 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
     let renderDirty = false;
     let lastTimestamp = performance.now();
     let elapsedSec = 0;
-    let lastHudEmitMs = 0;
+    let cameraDirty = true;
+    let idleTimer = 0;
+    const spinner = poiAnchors.find(anchor => anchor.spinner)?.spinner;
+    const spinnerBounds = new THREE.Sphere();
 
     const flyState = {
       active: false,
@@ -1459,8 +1506,9 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       pollTimerId = window.setTimeout(poll, 5);
     }
 
-    function requestRender() {
+    function requestRender(animationOnly = false) {
       if (disposed) return;
+      window.clearTimeout(idleTimer);
       if (renderBusy) {
         renderDirty = true;
         return;
@@ -1468,10 +1516,12 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       renderBusy = true;
       rafId = requestAnimationFrame((now) => {
         if (disposed) return;
+        const refresh = !animationOnly || renderDirty || flyState.active || cameraDirty;
         renderDirty = false;
-        const dt = Math.min(0.1, Math.max(0.001, (now - lastTimestamp) / 1000));
+        const frameSeconds = (now - lastTimestamp) / 1000;
+        const dt = Math.min(0.1, Math.max(0.001, frameSeconds));
         lastTimestamp = now;
-        elapsedSec += dt;
+        elapsedSec += animationOnly ? Math.min(.5, frameSeconds) : dt;
 
         if (flyState.active) {
           const lambda = 6.2;
@@ -1502,25 +1552,32 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
         }
 
         const camMoved = controls.update();
-        updateRouteRibbonScale();
-        updatePoiZoomScales();
-
-        for (const a of poiAnchors) {
-          if (a.spinner) a.spinner.rotation.y = elapsedSec * 1.1;
+        if (refresh || camMoved) {
+          updateRouteRibbonScale();
+          updatePoiZoomScales();
+          syncMills();
         }
-
+        if (spinner) spinner.rotation.y = elapsedSec * 1.1;
         renderer.render(scene, camera);
 
-        if (camMoved || flyState.active || now - lastHudEmitMs > 120) {
-          lastHudEmitMs = now;
+        if (cameraDirty || camMoved || flyState.active) {
+          cameraDirty = false;
           projectOverlayLabels();
           emitCameraTelemetry();
         }
 
         const done = () => {
           renderBusy = false;
-          if (!disposed && (renderDirty || true)) {
+          if (disposed) return;
+          if (renderDirty || camMoved || flyState.active) {
             requestRender();
+          } else if (spinner && poiGroup.visible) {
+            // Only the capital marker rotates. Stop drawing when it is off screen.
+            spinner.getWorldPosition(spinnerBounds.center);
+            spinnerBounds.radius = spinner.parent?.scale.x ?? 1;
+            if (viewFrustum.intersectsSphere(spinnerBounds)) {
+              idleTimer = window.setTimeout(() => requestRender(true), isSoftwareGl ? 240 : 75);
+            }
           }
         };
 
@@ -1546,8 +1603,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       flyState.activeFlyId = null;
     };
     const onControlsChange = () => {
-      projectOverlayLabels();
-      emitCameraTelemetry();
+      cameraDirty = true;
       scheduleDetailRefresh(false);
       requestRender();
     };
@@ -1622,14 +1678,16 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
           draggingLandmark.poi = { ...draggingLandmark.poi, lat, lon };
           draggingLandmark.hitMesh.userData.poi = draggingLandmark.poi;
 
-          const utm = latLonToUtm51S(lat, lon);
-          propsRef.current.onHoverTelemetry({
-            lat,
-            lon,
-            utmE: utm.easting,
-            utmN: utm.northing,
-            insideKonawe: isPointInKonawe(lon, lat),
-          });
+          if (propsRef.current.onHoverTelemetry) {
+            const utm = latLonToUtm51S(lat, lon);
+            propsRef.current.onHoverTelemetry({
+              lat,
+              lon,
+              utmE: utm.easting,
+              utmN: utm.northing,
+              insideKonawe: isPointInKonawe(lon, lat),
+            });
+          }
 
           projectOverlayLabels();
           requestRender();
@@ -1661,6 +1719,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       }
 
       raycaster.layers.set(0);
+      if (!propsRef.current.onHoverTelemetry) return;
       raycaster.setFromCamera(_mouse, camera);
       const hits = raycaster.intersectObjects(polygonMeshes, false);
       if (hits.length > 0) {
@@ -1838,6 +1897,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       disposed = true;
       cancelAnimationFrame(rafId);
       window.clearTimeout(pollTimerId);
+      window.clearTimeout(idleTimer);
       if (detailDebounceTimer !== null) window.clearTimeout(detailDebounceTimer);
       activeAtlas?.cancel();
       activeAtlas?.texture.dispose();
@@ -1855,6 +1915,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       controls.dispose();
+      keyLight.shadow.dispose();
       shadowTex.dispose();
       toonGradient.dispose();
       bulogSignTex.dispose();
@@ -1862,6 +1923,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       millLandmarkRig.dispose();
 
       scene.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
         if ((obj as THREE.Mesh).isMesh || (obj as THREE.Line).isLine) {
           const m = obj as THREE.Mesh;
           m.geometry?.dispose();
@@ -1905,8 +1967,7 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
 
   useEffect(() => {
     sceneApiRef.current?.updateLandmarks(landmarks);
-    sceneApiRef.current?.updateSelectionHalo(selectedPoi);
-  }, [landmarks, selectedPoi]);
+  }, [landmarks]);
 
   useEffect(() => {
     sceneApiRef.current?.updateGoogleRoute(activeGoogleRoutePath ?? null);

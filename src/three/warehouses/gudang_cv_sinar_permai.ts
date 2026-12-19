@@ -810,6 +810,7 @@ export function createCvSinarPermai3D(options: Complex3DOptions = {}): Complex3D
       const pz = whZ - 9.2 + row * 5.6;
       const pallet = addShadowMesh(palGeo, mats.woodPallet, true, true);
       pallet.position.set(px, 0.26, pz);
+      pallet.userData.staticCargo = true;
       whGroup.add(pallet);
       for (let layer = 0; layer < 4; layer++) {
         for (let sx = -1; sx <= 1; sx += 2) {
@@ -817,6 +818,7 @@ export function createCvSinarPermai3D(options: Complex3DOptions = {}): Complex3D
             const sack = addShadowMesh(sackGeo, mats.burlapSack, true, true);
             sack.position.set(px + sx * 0.56, 0.5 + layer * 0.35, pz + sz * 0.44);
             sack.rotation.y = (layer % 2) * 0.1;
+            sack.userData.staticCargo = true;
             whGroup.add(sack);
           }
         }

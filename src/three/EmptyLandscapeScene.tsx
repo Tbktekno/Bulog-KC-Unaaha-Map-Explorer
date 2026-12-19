@@ -101,7 +101,9 @@ export const EmptyLandscapeScene: React.FC<EmptyLandscapeSceneProps> = ({
     scene.fog = new THREE.Fog(horizonBlue, 130, 275);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const environment = new RoomEnvironment();
+    const envTex = pmremGenerator.fromScene(environment, 0.04).texture;
+    environment.dispose();
     scene.environment = envTex;
     pmremGenerator.dispose();
 

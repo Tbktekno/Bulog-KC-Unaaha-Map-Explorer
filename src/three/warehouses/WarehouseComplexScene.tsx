@@ -1,3 +1,4 @@
+import { batchStorage } from './batchStorage';
 import { createInterior } from './warehouseInterior';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -108,7 +109,9 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     scene.fog = new THREE.Fog(0xeaf0f6, 95, 230);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const environment = new RoomEnvironment();
+    const envTex = pmremGenerator.fromScene(environment, 0.04).texture;
+    environment.dispose();
     scene.environment = envTex;
     pmremGenerator.dispose();
 
@@ -174,6 +177,11 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
 
     // Build SRG Pemda 3D compound
     const instance = definition.build({ maxAnisotropy: maxAniso, isSoftwareGl });
+    batchStorage(instance.interactiveTargets);
+    const nightLights: THREE.PointLight[] = [];
+    instance.group.traverse(node => {
+      if (node instanceof THREE.PointLight && node.visible) nightLights.push(node);
+    });
     instanceRef.current = instance;
     scene.add(instance.group);
 
@@ -189,6 +197,8 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       (scene.fog as THREE.Fog).color.copy(dayBgColor).lerp(nightBgColor, factor);
       studioFloorMat.color.copy(dayFloorColor).lerp(nightFloorColor, factor);
       instance.setNightFactor(factor);
+      // Zero-intensity lamps still add work to every fragment shader.
+      for (const light of nightLights) light.visible = light.intensity > 0;
     };
     applyNight(0);
 
@@ -226,7 +236,13 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     controls.addEventListener('start', onControlsStart);
 
     // Animation loop with software WebGL afterDraw pacing
-    const clock = new THREE.Clock();
+    let lastFrame = 0;
+    let lastShadow = 0;
+    let activeUntil = 0;
+    const markActive = () => { activeUntil = performance.now() + 1600; };
+    controls.addEventListener('change', markActive);
+    container.parentElement?.addEventListener('click', markActive);
+    renderer.shadowMap.autoUpdate = false;
     let elapsed = 0;
     let nightFactor = 0;
     let frameId = 0;
@@ -295,13 +311,24 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
 
     function tick() {
       if (disposed) return;
-      const rawDt = Math.min(0.08, Math.max(0.001, clock.getDelta()));
+      const now = performance.now();
+      const active = transitionActive || !!interior.current || now < activeUntil ||
+        nightFactor !== nightTargetRef.current;
+      // Keep ambient foliage moving at idle and give interaction a higher frame budget.
+      const interval = 1000 / (active ? 30 : 12);
+      if (document.hidden || (!isSoftwareGl && now - lastFrame < interval - 1)) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      const rawDt = firstFrame ? 0 : Math.min(.08, (now - lastFrame) / 1000);
+      lastFrame = now;
       elapsed += rawDt;
 
+      const previousNight = nightFactor;
       const targetNight = nightTargetRef.current;
       nightFactor = THREE.MathUtils.damp(nightFactor, targetNight, 5.0, rawDt);
       if (Math.abs(targetNight - nightFactor) < 0.002) nightFactor = targetNight;
-      applyNight(nightFactor);
+      if (previousNight !== nightFactor) applyNight(nightFactor);
 
       if (transitionActive) {
         const lambda = 6.2;
@@ -355,6 +382,12 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       animateCutaway(rawDt);
       if (controls.enabled) controls.update();
       instance.update(elapsed, rawDt);
+      // Camera and forklift motion do not move the directional light or its casters.
+      if (firstFrame || now < activeUntil || closing || (interior.current && progress < 1) ||
+          now - lastShadow >= 125) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadow = now;
+      }
       renderer.render(scene, camera);
 
       if (firstFrame) {
@@ -510,6 +543,12 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('change', markActive);
+      container.parentElement?.removeEventListener('click', markActive);
+      instance.group.traverse(node => {
+        if (node instanceof THREE.InstancedMesh) node.dispose();
+      });
+      sunLight.shadow.dispose();
       controls.dispose();
       studioFloorGeo.dispose();
       studioFloorMat.dispose();

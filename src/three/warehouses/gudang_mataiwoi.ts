@@ -1032,6 +1032,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
       mats.woodPallet,
     );
     pallet.position.set(px, py + 0.06, pz);
+    pallet.userData.staticCargo = true;
     parent.add(pallet);
     const sackGeo = trackGeo(new THREE.BoxGeometry(0.95, 0.34, 0.65));
     for (let l = 0; l < layers; l++) {
@@ -1043,6 +1044,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
             py + 0.29 + l * 0.34,
             pz + (r - (rows - 1) / 2) * 0.75,
           );
+          sack.userData.staticCargo = true;
           parent.add(sack);
         }
       }

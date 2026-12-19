@@ -23,7 +23,6 @@ import {
   KonaweViewport,
   type CameraFlyRequest,
   type CameraTelemetry,
-  type HoverTelemetry,
   type LayerVisibility,
   type MeasurePoint,
   type SharedCameraView,
@@ -132,18 +131,8 @@ export default function App() {
   });
 
   const [flyRequest, setFlyRequest] = useState<CameraFlyRequest | null>(null);
-  const handleNoopHoverTelemetry = useCallback((_data: HoverTelemetry | null) => {}, []);
   const [selectedPoi, setSelectedPoi] = useState<GeoPoi | null>(null);
-  const [cameraHud, setCameraHud] = useState<CameraTelemetry>({
-    headingDeg: Math.round(GOOGLE_EARTH_SOURCE.headingDeg),
-    distanceKm: Number((GOOGLE_EARTH_SOURCE.cameraDistanceM / 1000).toFixed(1)),
-    pitchDeg: 34,
-    kmPerPx: 0.047,
-    scaleRatio: 180000,
-    centerLat: GOOGLE_EARTH_SOURCE.centerLat,
-    centerLon: GOOGLE_EARTH_SOURCE.centerLon,
-    leafletZoom: 10,
-  });
+  const [headingDeg, setHeadingDeg] = useState(Math.round(GOOGLE_EARTH_SOURCE.headingDeg));
 
   const [measureMode, setMeasureMode] = useState(false);
   const [measurePoints, setMeasurePoints] = useState<MeasurePoint[]>([]);
@@ -580,7 +569,7 @@ export default function App() {
   );
 
   const handleCameraUpdate = useCallback((telemetry: CameraTelemetry) => {
-    setCameraHud(telemetry);
+    setHeadingDeg(telemetry.headingDeg);
     sharedViewRef.current = {
       lat: telemetry.centerLat,
       lon: telemetry.centerLon,
@@ -636,7 +625,6 @@ export default function App() {
           googleDestinationLabel={routeDestinationLabel}
           googleMetricsFromOrigin={routeMetricsFromOrigin}
           activeGoogleRoutePath={activeLeafletRoutePath}
-          onHoverTelemetry={handleNoopHoverTelemetry}
           onSelectPoi={handleSelectPoi}
           onAddMeasurePoint={handleAddMeasurePoint}
           onMoveLandmark={handleMoveLandmark}
@@ -661,7 +649,6 @@ export default function App() {
           googleDestinationLabel={routeDestinationLabel}
           googleMetricsFromOrigin={routeMetricsFromOrigin}
           activeGoogleRoutePath={activeLeafletRoutePath}
-          onHoverTelemetry={handleNoopHoverTelemetry}
           onSelectPoi={handleSelectPoi}
           onAddMeasurePoint={handleAddMeasurePoint}
           onMoveLandmark={handleMoveLandmark}
@@ -682,13 +669,13 @@ export default function App() {
           }
           title={
             viewMode === '3d'
-              ? `Arah pandangan 3D: ${cameraHud.headingDeg}° (${getCardinalLabel(
-                  cameraHud.headingDeg
+              ? `Arah pandangan 3D: ${headingDeg}° (${getCardinalLabel(
+                  headingDeg
                 )}). Klik untuk hadap Utara (0°)`
               : 'Peta 2D menghadap Utara (0°)'
           }
-          aria-label={`Kompas arah mata angin ${cameraHud.headingDeg} derajat ${getCardinalLabel(
-            cameraHud.headingDeg
+          aria-label={`Kompas arah mata angin ${headingDeg} derajat ${getCardinalLabel(
+            headingDeg
           )}`}
           className="pointer-events-auto group flex flex-col items-center gap-1 rounded-2xl border-2 border-slate-900 bg-[#fffdf7] px-2.5 py-2 shadow-[4px_4px_0_#0f172a] hover:bg-amber-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0_#0f172a] transition-colors"
         >
@@ -703,7 +690,7 @@ export default function App() {
             <svg
               viewBox="0 0 100 100"
               className="h-full w-full select-none"
-              style={{ transform: `rotate(${-cameraHud.headingDeg}deg)` }}
+              style={{ transform: `rotate(${-headingDeg}deg)` }}
             >
               <circle
                 cx="50"
@@ -790,7 +777,7 @@ export default function App() {
                 fill="#be123c"
                 fontSize="12"
                 fontWeight="900"
-                transform={`rotate(${cameraHud.headingDeg}, 50, 20)`}
+                transform={`rotate(${headingDeg}, 50, 20)`}
               >
                 U
               </text>
@@ -802,7 +789,7 @@ export default function App() {
                 fill="#0f172a"
                 fontSize="11.5"
                 fontWeight="800"
-                transform={`rotate(${cameraHud.headingDeg}, 80, 50)`}
+                transform={`rotate(${headingDeg}, 80, 50)`}
               >
                 T
               </text>
@@ -814,7 +801,7 @@ export default function App() {
                 fill="#0f172a"
                 fontSize="11.5"
                 fontWeight="800"
-                transform={`rotate(${cameraHud.headingDeg}, 50, 80)`}
+                transform={`rotate(${headingDeg}, 50, 80)`}
               >
                 S
               </text>
@@ -826,7 +813,7 @@ export default function App() {
                 fill="#0f172a"
                 fontSize="11.5"
                 fontWeight="800"
-                transform={`rotate(${cameraHud.headingDeg}, 20, 50)`}
+                transform={`rotate(${headingDeg}, 20, 50)`}
               >
                 B
               </text>
@@ -834,7 +821,7 @@ export default function App() {
           </div>
 
           <div className="font-mono-tabular rounded-lg border border-slate-900 bg-amber-200 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
-            {cameraHud.headingDeg}° {getCardinalLabel(cameraHud.headingDeg)}
+            {headingDeg}° {getCardinalLabel(headingDeg)}
           </div>
         </button>
       </div>

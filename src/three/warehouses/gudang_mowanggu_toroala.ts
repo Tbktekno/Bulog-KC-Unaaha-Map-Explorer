@@ -903,6 +903,7 @@ export function createMowangguToroala3D(options: Complex3DOptions = {}): Complex
       0.34 + Math.floor(s / 2) * 0.28,
       -10.8 + (s % 2 === 0 ? -0.22 : 0.22),
     );
+    sack.userData.staticCargo = true;
     whGroup.add(sack);
   }
   const tarpBlock = addShadowMesh(
@@ -1087,12 +1088,14 @@ export function createMowangguToroala3D(options: Complex3DOptions = {}): Complex
   const addInteriorStack = (px: number, pz: number) => {
     const pallet = addShadowMesh(palGeo, mats.woodPallet);
     pallet.position.set(px, 0.26, pz);
+    pallet.userData.staticCargo = true;
     whGroup.add(pallet);
     for (let layer = 0; layer < 4; layer++) {
       for (let sx = -1; sx <= 1; sx += 2) {
         for (let sz = -1; sz <= 1; sz += 2) {
           const sack = addShadowMesh(sackGeo, mats.burlapSack);
           sack.position.set(px + sx * 0.56, 0.5 + layer * 0.34, pz + sz * 0.44);
+          sack.userData.staticCargo = true;
           whGroup.add(sack);
         }
       }

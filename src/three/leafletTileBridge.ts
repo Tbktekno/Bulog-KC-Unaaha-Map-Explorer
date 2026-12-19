@@ -49,15 +49,21 @@ export const LEAFLET_BASEMAPS: Record<LeafletBasemapId, BasemapSpec> = {
 
 // Shared in-memory tile image cache so zooming/panning reuses already loaded tiles instantly
 const tileImageCache = new Map<string, HTMLImageElement>();
-const MAX_CACHED_TILES = 450;
+// Bound decoded image memory while retaining several 6x6 patches and their layers.
+const MAX_CACHED_TILES = 192;
+const pendingTiles = new Map<string, Promise<HTMLImageElement | null>>();
 
 function loadCachedTile(url: string): Promise<HTMLImageElement | null> {
   const existing = tileImageCache.get(url);
   if (existing && existing.complete && existing.naturalWidth > 0) {
+    tileImageCache.delete(url);
+    tileImageCache.set(url, existing);
     return Promise.resolve(existing);
   }
 
-  return new Promise((resolve) => {
+  const pending = pendingTiles.get(url);
+  if (pending) return pending;
+  const request = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -70,7 +76,9 @@ function loadCachedTile(url: string): Promise<HTMLImageElement | null> {
     };
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }).finally(() => pendingTiles.delete(url));
+  pendingTiles.set(url, request);
+  return request;
 }
 
 export interface StitchedTileAtlas {

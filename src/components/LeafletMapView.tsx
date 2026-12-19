@@ -52,7 +52,7 @@ interface LeafletMapViewProps {
   googleDestinationLabel?: string | null;
   googleMetricsFromOrigin?: Record<string, LandmarkPairMetric>;
   activeGoogleRoutePath?: LeafletRoutePathResult | null;
-  onHoverTelemetry: (data: HoverTelemetry | null) => void;
+  onHoverTelemetry?: (data: HoverTelemetry | null) => void;
   onSelectPoi: (poi: GeoPoi | null) => void;
   onAddMeasurePoint: (pt: Omit<MeasurePoint, 'id'>) => void;
   onMoveLandmark: (label: string, lat: number, lon: number) => void;
@@ -313,6 +313,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     emitScale();
 
     map.on('mousemove', (e: L.LeafletMouseEvent) => {
+      if (!propsRef.current.onHoverTelemetry) return;
       const { lat, lng } = e.latlng;
       const utm = latLonToUtm51S(lat, lng);
       propsRef.current.onHoverTelemetry({
@@ -325,7 +326,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     });
 
     map.on('mouseout', () => {
-      propsRef.current.onHoverTelemetry(null);
+      propsRef.current.onHoverTelemetry?.(null);
     });
 
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -503,6 +504,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
 
       if (isDraggable) {
         marker.on('drag', (e) => {
+          if (!propsRef.current.onHoverTelemetry) return;
           const pos = (e.target as L.Marker).getLatLng();
           const utm = latLonToUtm51S(pos.lat, pos.lng);
           propsRef.current.onHoverTelemetry({

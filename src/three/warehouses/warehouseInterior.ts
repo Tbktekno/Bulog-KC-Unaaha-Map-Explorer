@@ -82,6 +82,7 @@ export function createInterior(building: THREE.Object3D, zone: string) {
     for (const [geo,items] of batches) {
       const mesh = new THREE.InstancedMesh(geo,material,items.length);
       items.forEach(({matrix,color},i) => { mesh.setMatrixAt(i,matrix); mesh.setColorAt(i,color); });
+      mesh.matrixAutoUpdate = false;
       parent.add(mesh);
       meshes.push(mesh);
     }

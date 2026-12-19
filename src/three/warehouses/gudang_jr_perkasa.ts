@@ -866,6 +866,7 @@ export function createJrPerkasa3D(options: Complex3DOptions = {}): Complex3DInst
       const pz = whZ - 14.5 + row * 5.8;
       const pallet = addShadowMesh(palGeo, mats.woodPallet, true, true);
       pallet.position.set(px, 0.28, pz);
+      pallet.userData.staticCargo = true;
       whGroup.add(pallet);
       for (let layer = 0; layer < 4; layer++) {
         for (let sx = -1; sx <= 1; sx += 2) {
@@ -873,6 +874,7 @@ export function createJrPerkasa3D(options: Complex3DOptions = {}): Complex3DInst
             const sack = addShadowMesh(sackGeo, mats.burlapSack, true, true);
             sack.position.set(px + sx * 0.56, 0.52 + layer * 0.35, pz + sz * 0.44);
             sack.rotation.y = (layer % 2) * 0.1;
+            sack.userData.staticCargo = true;
             whGroup.add(sack);
           }
         }

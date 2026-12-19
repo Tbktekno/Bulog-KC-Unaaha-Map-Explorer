@@ -955,6 +955,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
       const pz = whZ - 4.8 + row * 4.6;
       const pallet = addShadowMesh(palletGeo, mats.woodPallet, true, true);
       pallet.position.set(px, 0.58, pz);
+      pallet.userData.staticCargo = true;
       warehouseGroup.add(pallet);
 
       for (let layer = 0; layer < 4; layer++) {
@@ -963,6 +964,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
             const sack = addShadowMesh(sackGeo, mats.riceSack, true, true);
             sack.position.set(px + sx * 0.54, 0.82 + layer * 0.36, pz + sz * 0.42);
             sack.rotation.y = (layer % 2) * 0.12;
+            sack.userData.staticCargo = true;
             warehouseGroup.add(sack);
           }
         }
