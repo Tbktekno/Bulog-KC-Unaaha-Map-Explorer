@@ -1,3 +1,4 @@
+import { DemoLogin, DashboardLayout } from "./components/Dashboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudTransitionOverlay } from './components/CloudTransitionOverlay';
 import { ControlDock, type AppViewMode } from './components/ControlDock';
@@ -67,6 +68,10 @@ function getCardinalLabel(headingDeg: number): string {
 }
 
 export default function App() {
+  return <DemoLogin>{logout => <MapDashboard logout={logout} />}</DemoLogin>;
+}
+
+function MapDashboard({ logout }: { logout: () => void }) {
   const [viewMode, setViewMode] = useState<AppViewMode>('3d');
   const [basemapId, setBasemapId] = useState<LeafletBasemapId>('osm');
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -615,7 +620,7 @@ export default function App() {
   );
 
   const mapContent = (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#cbeafe]">
+    <main className="relative h-full w-full overflow-hidden bg-[#cbeafe]">
       {/* Synchronized Interactive Cartoon Map Stage (3D View or Leaflet 2D) */}
       {viewMode === '3d' ? (
         <KonaweViewport
@@ -924,7 +929,9 @@ export default function App() {
   return (
     <>
       {activeScene === 'map' ? (
-        mapContent
+        <DashboardLayout locations={landmarks} focus={handleFocusLandmarkFromPanel} logout={logout}>
+          {mapContent}
+        </DashboardLayout>
       ) : activeWarehouseLandmark && activeWarehouseDefinition ? (
         <WarehouseComplexScene
           landmark={activeWarehouseLandmark}

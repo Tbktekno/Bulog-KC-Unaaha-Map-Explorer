@@ -72,7 +72,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
 
   return (
     <div
-      className={`pointer-events-none fixed bottom-4 left-1/2 z-[500] w-[min(960px,95vw)] -translate-x-1/2 transition-transform duration-300 ease-out ${
+      className={`pointer-events-none fixed bottom-4 left-1/2 z-[500] w-[min(960px,95%)] -translate-x-1/2 transition-transform duration-300 ease-out ${
         collapsed ? 'translate-y-[calc(100%-32px)]' : 'translate-y-0'
       }`}
     >
