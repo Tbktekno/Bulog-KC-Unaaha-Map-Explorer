@@ -1,3 +1,4 @@
+import { createInterior } from './warehouseInterior';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -30,7 +31,7 @@ const _focusLookTarget = new THREE.Vector3();
 
 /**
  * Interactive 3D warehouse complex scene shared across registered complexes.
- * Clicking any building immediately focuses the camera onto it without extra dialogs.
+ * Warehouses open a cutaway view. Other buildings retain camera focus.
  */
 export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   definition,
@@ -43,6 +44,10 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   const nightTargetRef = useRef(0);
   const selectedZoneRef = useRef<string | null>(null);
   const hoveredZoneRef = useRef<string | null>(null);
+
+  const interior = useRef<ReturnType<typeof createInterior> | null>(null);
+  const [inside, setInside] = useState(false);
+  const exitInterior = useRef<() => void>(() => {});
 
   const [ready, setReady] = useState(false);
   const [doorsOpen, setDoorsOpen] = useState(false);
@@ -247,6 +252,13 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     function tick() {
       if (disposed) return;
 
+      if (interior.current) {
+        interior.current.update(clock.getDelta());
+        renderer.render(interior.current.scene, interior.current.camera);
+        if (isSoftwareGl) afterDraw(tick);
+        else frameId = requestAnimationFrame(tick);
+        return;
+      }
       const rawDt = Math.min(0.08, Math.max(0.001, clock.getDelta()));
       elapsed += rawDt;
 
@@ -353,6 +365,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (interior.current) return;
       pointerCurr.set(event.clientX, event.clientY);
       if (pointerDown.distanceTo(pointerCurr) > 6) {
         pointerDragged = true;
@@ -370,9 +383,35 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       }
     };
 
+    exitInterior.current = () => {
+      if (!interior.current) return;
+      interior.current.dispose();
+      interior.current = null;
+      renderer.domElement.style.touchAction = 'none';
+      controls.enabled = true;
+      renderer.domElement.style.cursor = 'grab';
+      setInside(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') exitInterior.current();
+    };
+    window.addEventListener('keydown', onKey);
+
     const onPointerUp = (event: PointerEvent) => {
-      if (pointerDragged) return;
+      if (interior.current || pointerDragged || !event.isPrimary || event.button !== 0) return;
       const zone = pickZoneAt(event.clientX, event.clientY);
+      const building = instance.interactiveTargets.find(target =>
+        target.userData.zoneId === zone && target.userData.floorPlan);
+      if (zone && building) {
+        transitionActive = false;
+        controls.enabled = false;
+        hoveredZoneRef.current = null;
+        instance.setHighlightedZones(null, selectedZoneRef.current);
+        interior.current = createInterior(building, zone, renderer.domElement);
+        renderer.domElement.style.cursor = 'grab';
+        setInside(true);
+        return;
+      }
       setSelectedZone(zone);
       if (zone) {
         focusZoneRef.current?.(zone);
@@ -392,11 +431,15 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      interior.current?.resize();
     };
     window.addEventListener('resize', onResize);
 
     return () => {
       disposed = true;
+      window.removeEventListener('keydown', onKey);
+      interior.current?.dispose();
+      interior.current = null;
       cancelAnimationFrame(frameId);
       window.clearTimeout(pollTimerId);
       window.removeEventListener('resize', onResize);
@@ -437,6 +480,29 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
         </div>
       )}
 
+      {inside && interior.current ? (
+        <div className="pointer-events-none absolute inset-0 z-30 text-slate-900">
+          <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2">
+            <button type="button" onClick={() => exitInterior.current()}
+              className="pointer-events-auto flex items-center gap-2 rounded-xl border-2 border-slate-950 bg-amber-300 px-3 py-2 text-xs font-black shadow-[3px_3px_0_#0f172a] hover:bg-amber-200">
+              <ArrowLeft size={16}/> Kembali ke kompleks
+            </button>
+            <div className="rounded-xl border-2 border-slate-950 bg-[#fffaed] px-4 py-2 shadow-[3px_3px_0_#0f172a]">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-slate-600">{definition.landmarkLabel}</div>
+              <h2 className="text-sm font-black">{interior.current.title}</h2>
+              <p className="text-xs">Simulasi · {interior.current.count} stavel beras</p>
+            </div>
+          </div>
+          <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+            <div className="whitespace-nowrap text-xs font-bold text-white">Geser untuk menjelajah · Cubit untuk zoom</div>
+            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-slate-950 bg-[#fffaed] p-1.5 text-sm font-bold shadow-[3px_3px_0_#0f172a]">
+              <button aria-label="Perkecil" className="size-9 rounded-xl bg-slate-200 text-xl" onClick={() => interior.current?.zoom(.8)}>−</button>
+              <button className="flex items-center gap-2 whitespace-nowrap px-2" onClick={() => interior.current?.zoom(0)}><RotateCcw size={15}/>Atur ulang</button>
+              <button aria-label="Perbesar" className="size-9 rounded-xl bg-amber-300 text-xl" onClick={() => interior.current?.zoom(1.25)}>+</button>
+            </div>
+          </div>
+        </div>
+      ) : <>
       {/* Top-left return navigation button only */}
       <div className="pointer-events-none fixed top-4 left-4 z-20">
         <button
@@ -521,6 +587,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
           </div>
         )}
       </div>
+      </>}
     </main>
   );
 };

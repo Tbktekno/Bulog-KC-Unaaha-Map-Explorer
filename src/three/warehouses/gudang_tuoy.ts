@@ -1051,6 +1051,7 @@ export function createTuoy3D(options: Complex3DOptions = {}): Complex3DInstance 
     whGroup.add(whLight);
     nightPointLights.push(whLight);
 
+    whGroup.userData.floorPlan = [[cx, cz, width, depth]];
     tagZone(whGroup, zoneId);
     interactiveTargets.push(whGroup);
     group.add(whGroup);

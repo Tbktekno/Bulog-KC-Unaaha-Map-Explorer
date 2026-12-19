@@ -866,6 +866,7 @@ export function createCvSinarPermai3D(options: Complex3DOptions = {}): Complex3D
   whGroup.add(whInteriorLight);
   nightPointLights.push(whInteriorLight);
 
+  whGroup.userData.floorPlan = [[whX, whZ, whW, whD]];
   tagZone(whGroup, 'warehouse_main');
   interactiveTargets.push(whGroup);
   group.add(whGroup);

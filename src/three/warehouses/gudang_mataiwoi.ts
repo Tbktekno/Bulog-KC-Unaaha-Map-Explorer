@@ -1261,6 +1261,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   wh1Group.add(wh1Light);
   nightPointLights.push(wh1Light);
 
+  wh1Group.userData.floorPlan = [[wh1X, wh1Z, wh1W, wh1D]];
   tagZone(wh1Group, 'warehouse_nw');
   interactiveTargets.push(wh1Group);
   group.add(wh1Group);
@@ -1468,6 +1469,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   wh2Group.add(wh2Light);
   nightPointLights.push(wh2Light);
 
+  wh2Group.userData.floorPlan = [[wh2X, wh2Z, wh2W, wh2D]];
   tagZone(wh2Group, 'warehouse_sw');
   interactiveTargets.push(wh2Group);
   group.add(wh2Group);
@@ -1642,6 +1644,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   whRedGroup.add(wrRoofGroup);
   roofLiftGroups.push({ group: wrRoofGroup, baseY: 0.21 + wrH, liftAmount: 4.5 });
 
+  whRedGroup.userData.floorPlan = [[wrX, wrZ, wrW, wrD]];
   tagZone(whRedGroup, 'warehouse_red');
   interactiveTargets.push(whRedGroup);
   group.add(whRedGroup);

@@ -1202,6 +1202,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
     });
   }
 
+  warehouseGroup.userData.floorPlan = [[whX, whZ, whW, whD], [vestX, vestZ, vestW, vestD]];
   tagZone(warehouseGroup, 'warehouse');
   interactiveTargets.push(warehouseGroup);
   group.add(warehouseGroup);

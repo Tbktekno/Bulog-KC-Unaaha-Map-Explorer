@@ -918,6 +918,7 @@ export function createJrPerkasa3D(options: Complex3DOptions = {}): Complex3DInst
   whGroup.add(whLight);
   nightPointLights.push(whLight);
 
+  whGroup.userData.floorPlan = [[whX, whZ, whW, whD]];
   tagZone(whGroup, 'warehouse_main');
   interactiveTargets.push(whGroup);
   group.add(whGroup);
