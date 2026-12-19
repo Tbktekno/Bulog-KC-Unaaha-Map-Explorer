@@ -71,7 +71,7 @@ export default function App() {
   const [basemapId, setBasemapId] = useState<LeafletBasemapId>('osm');
   const [dockCollapsed, setDockCollapsed] = useState(false);
 
-  // Scene routing & Clash of Clans cloud transition state for warehouse landmarks
+  // Keep the map covered until the selected warehouse has rendered.
   const [activeScene, setActiveScene] = useState<'map' | 'warehouse-terrain'>('map');
   const [activeWarehouseLandmark, setActiveWarehouseLandmark] =
     useState<KonaweBuildingLandmark | null>(null);
@@ -256,14 +256,24 @@ export default function App() {
     [cloudTransitionActive]
   );
 
-  const handleCloudFullyCovered = useCallback(() => {
+  const waitingForWarehouse = useRef<(() => void) | null>(null);
+  const handleWarehouseReady = useCallback(() => {
+    waitingForWarehouse.current?.();
+    waitingForWarehouse.current = null;
+  }, []);
+
+  const handleCloudFullyCovered = useCallback(async () => {
     const target = pendingSceneTargetRef.current;
     if (!target) return;
     setActiveScene(target.scene);
     setActiveWarehouseLandmark(target.warehouse);
+    if (target.scene === 'warehouse-terrain' && target.warehouse && getWarehouseSceneDefinition(target.warehouse)) {
+      await new Promise<void>(resolve => { waitingForWarehouse.current = resolve; });
+    }
   }, []);
 
   const handleCloudComplete = useCallback(() => {
+    waitingForWarehouse.current = null;
     setCloudTransitionActive(false);
     pendingSceneTargetRef.current = null;
   }, []);
@@ -919,6 +929,7 @@ export default function App() {
         <WarehouseComplexScene
           landmark={activeWarehouseLandmark}
           definition={activeWarehouseDefinition}
+          onReady={handleWarehouseReady}
           onBackToMap={() => triggerCloudSceneSwitch('map', null)}
         />
       ) : (

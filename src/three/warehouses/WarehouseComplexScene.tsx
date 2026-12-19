@@ -24,6 +24,7 @@ interface WarehouseComplexSceneProps {
   landmark: KonaweBuildingLandmark;
   definition: WarehouseSceneDefinition;
   onBackToMap: () => void;
+  onReady?: () => void;
 }
 
 // Reusable math objects outside animation loop
@@ -37,6 +38,7 @@ const _focusLookTarget = new THREE.Vector3();
 export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   definition,
   onBackToMap,
+  onReady,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<Complex3DInstance | null>(null);
@@ -53,6 +55,10 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   const exitInterior = useRef<() => void>(() => {});
 
   const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
+
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [roofLift, setRoofLift] = useState(false);
