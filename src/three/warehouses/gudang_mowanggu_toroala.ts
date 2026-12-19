@@ -1194,6 +1194,7 @@ export function createMowangguToroala3D(options: Complex3DOptions = {}): Complex
   ridgeZ.position.set(13.5, ridgeY + 0.04, -5.7);
   whRoofGroup.add(ridgeX, ridgeZ);
 
+  whRoofGroup.userData.isRoof = true;
   whGroup.add(whRoofGroup);
   roofLiftGroups.push({ group: whRoofGroup, baseY: baseRoofY, liftAmount: 6.2 });
 
@@ -1204,6 +1205,7 @@ export function createMowangguToroala3D(options: Complex3DOptions = {}): Complex
   whGroup.add(whLightN, whLightE);
   nightPointLights.push(whLightN, whLightE);
 
+  whGroup.userData.floorY = .2;
   whGroup.userData.floorPlan = [[1.25, -21.5, 37.5, 13], [13.5, -2.75, 13, 24.5]];
   tagZone(whGroup, 'warehouse_main');
   interactiveTargets.push(whGroup);

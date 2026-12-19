@@ -46,6 +46,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
   const hoveredZoneRef = useRef<string | null>(null);
 
   const interior = useRef<ReturnType<typeof createInterior> | null>(null);
+  const zoomRef = useRef<(factor: number) => void>(() => {});
   const [entering, setEntering] = useState(false);
   const [inside, setInside] = useState(false);
   const exitInterior = useRef<() => void>(() => {});
@@ -250,69 +251,50 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       pollTimerId = window.setTimeout(poll, 5);
     }
 
-    // A separate camera leaves the user's orbit, pan and zoom intact on return.
-    const approach = camera.clone();
-    const look = new THREE.Vector3();
-    const pickedPoint = new THREE.Vector3();
-    let entry: {
-      building: THREE.Object3D;
-      zone: string;
-      target: THREE.Vector3;
-      destination: THREE.Vector3;
-      progress: number;
-    } | null = null;
-    let cover: HTMLCanvasElement | null = null;
+    const overview = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+    const focus = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let progress = 0;
+    let closing = false;
+    const offset = new THREE.Vector3();
 
-    function renderEntry(dt: number) {
-      if (!entry) return;
-      entry.progress = Math.min(1, entry.progress + dt / .85);
-      const t = THREE.MathUtils.smootherstep(entry.progress, 0, 1);
-      approach.position.lerpVectors(camera.position, entry.destination, t);
-      approach.lookAt(look.lerpVectors(controls.target, entry.target, t));
-      renderer.render(scene, approach);
-      if (entry.progress < 1) return;
+    zoomRef.current = factor => {
+      if (!factor) {
+        controls.target.copy(focus.target);
+        camera.position.copy(focus.position);
+      } else {
+        offset.subVectors(camera.position, controls.target);
+        camera.position.copy(controls.target).add(offset.multiplyScalar(1 / factor));
+      }
+      controls.update();
+    };
 
-      // Capture the last exterior frame while the WebGL drawing buffer is valid.
-      // Only the interior needs to render during the crossfade.
-      const canvas = renderer.domElement;
-      const snapshot = document.createElement('canvas');
-      snapshot.width = canvas.width;
-      snapshot.height = canvas.height;
-      snapshot.getContext('2d')?.drawImage(canvas, 0, 0);
-      snapshot.className = 'absolute inset-0 z-10 h-full w-full pointer-events-none';
-      container?.appendChild(snapshot);
-      cover = snapshot;
-      const room = createInterior(entry.building, entry.zone, canvas);
-      interior.current = room;
-      entry = null;
-      renderer.render(room.scene, room.camera);
-      const fade = snapshot.animate([
-        { opacity: 1, transform: 'scale(1)' },
-        { opacity: 0, transform: 'scale(1.055)' },
-      ], { duration: 480, easing: 'ease-in-out', fill: 'forwards' });
-      fade.onfinish = () => {
-        if (disposed || cover !== snapshot) return;
-        snapshot.remove();
-        cover = null;
+    function animateCutaway(dt: number) {
+      const room = interior.current;
+      if (!room) return;
+      room.update(dt);
+      if (progress === 1 && !closing) return;
+      const step = reducedMotion.matches ? 1 : dt / 1.35;
+      progress = THREE.MathUtils.clamp(progress + (closing ? -step : step), 0, 1);
+      const t = THREE.MathUtils.smootherstep(progress, 0, .89);
+      camera.position.lerpVectors(overview.position, focus.position, t);
+      controls.target.lerpVectors(overview.target, focus.target, t);
+      camera.lookAt(controls.target);
+      room.reveal(progress);
+      if (progress === 1 || progress === 0) {
+        if (closing) {
+          room.dispose();
+          interior.current = null;
+          closing = false;
+        }
+        controls.enabled = true;
         setEntering(false);
-        setInside(true);
-      };
+        setInside(progress === 1);
+      }
     }
 
     function tick() {
       if (disposed) return;
-
-      if (entry || interior.current) {
-        const dt = clock.getDelta();
-        if (entry) renderEntry(Math.min(.12, dt));
-        else if (interior.current) {
-          interior.current.update(dt);
-          renderer.render(interior.current.scene, interior.current.camera);
-        }
-        if (isSoftwareGl) afterDraw(tick);
-        else frameId = requestAnimationFrame(tick);
-        return;
-      }
       const rawDt = Math.min(0.08, Math.max(0.001, clock.getDelta()));
       elapsed += rawDt;
 
@@ -370,7 +352,8 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
         }
       }
 
-      controls.update();
+      animateCutaway(rawDt);
+      if (controls.enabled) controls.update();
       instance.update(elapsed, rawDt);
       renderer.render(scene, camera);
 
@@ -410,7 +393,6 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(instance.interactiveTargets, true);
       const hit = hits.find((h) => typeof h.object.userData.zoneId === 'string');
-      if (hit) pickedPoint.copy(hit.point);
       return (hit?.object.userData.zoneId as string | undefined) ?? null;
     };
 
@@ -420,7 +402,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (entry || interior.current) return;
+      if (interior.current) return;
       pointerCurr.set(event.clientX, event.clientY);
       if (pointerDown.distanceTo(pointerCurr) > 6) {
         pointerDragged = true;
@@ -439,17 +421,14 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     };
 
     exitInterior.current = () => {
-      if (!entry && !interior.current) return;
-      entry = null;
-      cover?.remove();
-      cover = null;
-      setEntering(false);
-      interior.current?.dispose();
-      interior.current = null;
-      renderer.domElement.style.touchAction = 'none';
-      controls.enabled = true;
-      renderer.domElement.style.cursor = 'grab';
-      setInside(false);
+      if (!interior.current || closing) return;
+      if (progress === 1) {
+        focus.position.copy(camera.position);
+        focus.target.copy(controls.target);
+      }
+      closing = true;
+      controls.enabled = false;
+      setEntering(true);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') exitInterior.current();
@@ -457,7 +436,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
     window.addEventListener('keydown', onKey);
 
     const onPointerUp = (event: PointerEvent) => {
-      if (entry || interior.current || pointerDragged || !event.isPrimary || event.button !== 0) return;
+      if (interior.current || pointerDragged || !event.isPrimary || event.button !== 0) return;
       const zone = pickZoneAt(event.clientX, event.clientY);
       const building = instance.interactiveTargets.find(target =>
         target.userData.zoneId === zone && target.userData.floorPlan);
@@ -466,25 +445,34 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
         controls.enabled = false;
         hoveredZoneRef.current = null;
         instance.setHighlightedZones(null, selectedZoneRef.current);
-        const canvas = renderer.domElement;
-        canvas.style.cursor = 'grab';
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          interior.current = createInterior(building, zone, canvas);
-          setInside(true);
-          return;
-        }
-        const bounds = new THREE.Box3().setFromObject(building);
-        const target = bounds.getCenter(new THREE.Vector3());
-        // Follow the clicked wing rather than aiming into the yard of an L-shaped hall.
-        target.lerp(pickedPoint, building.userData.floorPlan.length > 1 ? .8 : .25);
-        const offset = camera.position.clone().sub(controls.target);
+        renderer.domElement.style.cursor = 'grab';
+        overview.position.copy(camera.position);
+        overview.target.copy(controls.target);
+        const room = createInterior(building, zone);
+        interior.current = room;
+        const bounds = new THREE.Box3().setFromObject(room.room);
+        bounds.getCenter(focus.target);
         const size = bounds.getSize(new THREE.Vector3());
-        const distance = Math.min(offset.length() * .64, Math.max(size.x, size.z) * 1.18);
-        offset.normalize();
-        offset.y = Math.max(.65, offset.y);
-        const destination = target.clone().add(offset.setLength(distance));
-        approach.copy(camera);
-        entry = { building, zone, target, destination, progress: 0 };
+        // Approach from the two open sides, framing both wings on narrow screens.
+        const direction = (size.z > size.x * 1.5
+          ? new THREE.Vector3(-1, 1.24, .48)
+          : new THREE.Vector3(-.48, 1.24, 1)).normalize();
+        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+        const up = new THREE.Vector3().crossVectors(direction, right);
+        const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        let distance = controls.minDistance;
+        for (const x of [bounds.min.x, bounds.max.x]) {
+          for (const y of [bounds.min.y, bounds.max.y]) {
+            for (const z of [bounds.min.z, bounds.max.z]) {
+              const corner = new THREE.Vector3(x, y, z).sub(focus.target);
+              const vertical = Math.abs(corner.dot(up)) / .72;
+              const horizontal = Math.abs(corner.dot(right)) / (.91 * camera.aspect);
+              distance = Math.max(distance, corner.dot(direction) + Math.max(vertical, horizontal) / slope);
+            }
+          }
+        }
+        focus.position.copy(focus.target).addScaledVector(direction,
+          Math.min(distance, camera.position.distanceTo(focus.target) * .90));
         setEntering(true);
         return;
       }
@@ -506,16 +494,12 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
       const h = container.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      approach.aspect = camera.aspect;
-      approach.updateProjectionMatrix();
       renderer.setSize(w, h);
-      interior.current?.resize();
     };
     window.addEventListener('resize', onResize);
 
     return () => {
       disposed = true;
-      cover?.remove();
       window.removeEventListener('keydown', onKey);
       interior.current?.dispose();
       interior.current = null;
@@ -564,7 +548,7 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
           <div className="absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2">
             <button type="button" onClick={() => exitInterior.current()}
               className="pointer-events-auto flex items-center gap-2 rounded-xl border-2 border-slate-950 bg-amber-300 px-3 py-2 text-xs font-black shadow-[3px_3px_0_#0f172a] hover:bg-amber-200">
-              <ArrowLeft size={16}/> Kembali ke kompleks
+              <ArrowLeft size={16}/> Tutup gudang
             </button>
             <div className="rounded-xl border-2 border-slate-950 bg-[#fffaed] px-4 py-2 shadow-[3px_3px_0_#0f172a]">
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-600">{definition.landmarkLabel}</div>
@@ -573,11 +557,11 @@ export const WarehouseComplexScene: React.FC<WarehouseComplexSceneProps> = ({
             </div>
           </div>
           <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-            <div className="whitespace-nowrap text-xs font-bold text-white">Geser untuk menjelajah · Cubit untuk zoom</div>
+            <div className="whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white">Geser untuk memutar · Cubit untuk zoom</div>
             <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-slate-950 bg-[#fffaed] p-1.5 text-sm font-bold shadow-[3px_3px_0_#0f172a]">
-              <button aria-label="Perkecil" className="size-9 rounded-xl bg-slate-200 text-xl" onClick={() => interior.current?.zoom(.8)}>−</button>
-              <button className="flex items-center gap-2 whitespace-nowrap px-2" onClick={() => interior.current?.zoom(0)}><RotateCcw size={15}/>Atur ulang</button>
-              <button aria-label="Perbesar" className="size-9 rounded-xl bg-amber-300 text-xl" onClick={() => interior.current?.zoom(1.25)}>+</button>
+              <button aria-label="Perkecil" className="size-9 rounded-xl bg-slate-200 text-xl" onClick={() => zoomRef.current(.8)}>−</button>
+              <button className="flex items-center gap-2 whitespace-nowrap px-2" onClick={() => zoomRef.current(0)}><RotateCcw size={15}/>Atur ulang</button>
+              <button aria-label="Perbesar" className="size-9 rounded-xl bg-amber-300 text-xl" onClick={() => zoomRef.current(1.25)}>+</button>
             </div>
           </div>
         </div>

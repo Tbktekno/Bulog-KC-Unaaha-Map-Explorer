@@ -1025,6 +1025,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
     whRoofGroup.add(rakeL, rakeR);
   }
 
+  whRoofGroup.userData.isRoof = true;
   warehouseGroup.add(whRoofGroup);
   roofLiftGroups.push({ group: whRoofGroup, baseY: 0.45 + whWallH, liftAmount: 5.5 });
 
@@ -1101,6 +1102,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
   );
   vBlueEdge.position.set(0, vRidgeH + 0.09, 0);
   vestRoofGroup.add(vGable, vLeft, vRight, vBlueEdge);
+  vestRoofGroup.userData.isRoof = true;
   warehouseGroup.add(vestRoofGroup);
   roofLiftGroups.push({ group: vestRoofGroup, baseY: 0.45 + vestH, liftAmount: 4.5 });
 
@@ -1202,6 +1204,7 @@ export function createKompleks3D(options: Kompleks3DOptions = {}): Kompleks3DIns
     });
   }
 
+  warehouseGroup.userData.floorY = .51;
   warehouseGroup.userData.floorPlan = [[whX, whZ, whW, whD], [vestX, vestZ, vestW, vestD]];
   tagZone(warehouseGroup, 'warehouse');
   interactiveTargets.push(warehouseGroup);

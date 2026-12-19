@@ -858,6 +858,7 @@ export function createCvSinarPermai3D(options: Complex3DOptions = {}): Complex3D
   rightGutter.position.set(whW / 2 + overhang, -0.05, 0);
   whRoofGroup.add(ridgeCap, leftGutter, rightGutter);
 
+  whRoofGroup.userData.isRoof = true;
   whGroup.add(whRoofGroup);
   roofLiftGroups.push({ group: whRoofGroup, baseY: 0.14 + whH, liftAmount: 5.5 });
 
@@ -866,6 +867,7 @@ export function createCvSinarPermai3D(options: Complex3DOptions = {}): Complex3D
   whGroup.add(whInteriorLight);
   nightPointLights.push(whInteriorLight);
 
+  whGroup.userData.floorY = .2;
   whGroup.userData.floorPlan = [[whX, whZ, whW, whD]];
   tagZone(whGroup, 'warehouse_main');
   interactiveTargets.push(whGroup);

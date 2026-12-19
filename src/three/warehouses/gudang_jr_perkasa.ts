@@ -910,6 +910,7 @@ export function createJrPerkasa3D(options: Complex3DOptions = {}): Complex3DInst
     whRoofGroup.add(rv);
   }
 
+  whRoofGroup.userData.isRoof = true;
   whGroup.add(whRoofGroup);
   roofLiftGroups.push({ group: whRoofGroup, baseY: 0.14 + whH, liftAmount: 6.0 });
 
@@ -918,6 +919,7 @@ export function createJrPerkasa3D(options: Complex3DOptions = {}): Complex3DInst
   whGroup.add(whLight);
   nightPointLights.push(whLight);
 
+  whGroup.userData.floorY = .23;
   whGroup.userData.floorPlan = [[whX, whZ, whW, whD]];
   tagZone(whGroup, 'warehouse_main');
   interactiveTargets.push(whGroup);

@@ -1205,6 +1205,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
     vent.position.set(vx, wh1Ridge + 0.32, 0);
     wh1RoofGroup.add(vent);
   }
+  wh1RoofGroup.userData.isRoof = true;
   wh1Group.add(wh1RoofGroup);
   roofLiftGroups.push({ group: wh1RoofGroup, baseY: 0.22 + wh1H, liftAmount: 5.2 });
 
@@ -1261,6 +1262,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   wh1Group.add(wh1Light);
   nightPointLights.push(wh1Light);
 
+  wh1Group.userData.floorY = .29;
   wh1Group.userData.floorPlan = [[wh1X, wh1Z, wh1W, wh1D]];
   tagZone(wh1Group, 'warehouse_nw');
   interactiveTargets.push(wh1Group);
@@ -1461,6 +1463,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   rSouth2.position.set(0, wh2Ridge / 2 + 0.08, (wh2D / 2 + 0.55) / 2);
   rSouth2.rotation.x = sAng2;
   wh2RoofGroup.add(rNorth2, rSouth2);
+  wh2RoofGroup.userData.isRoof = true;
   wh2Group.add(wh2RoofGroup);
   roofLiftGroups.push({ group: wh2RoofGroup, baseY: 0.22 + wh2H, liftAmount: 5.2 });
 
@@ -1469,6 +1472,7 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   wh2Group.add(wh2Light);
   nightPointLights.push(wh2Light);
 
+  wh2Group.userData.floorY = .29;
   wh2Group.userData.floorPlan = [[wh2X, wh2Z, wh2W, wh2D]];
   tagZone(wh2Group, 'warehouse_sw');
   interactiveTargets.push(wh2Group);
@@ -1641,9 +1645,11 @@ export function createMataiwoi3D(options: Complex3DOptions = {}): Complex3DInsta
   wrS.position.set(0, wrRidge / 2 + 0.08, (wrD / 2 + 0.5) / 2);
   wrS.rotation.x = wrSAng;
   wrRoofGroup.add(wrGable, wrN, wrS);
+  wrRoofGroup.userData.isRoof = true;
   whRedGroup.add(wrRoofGroup);
   roofLiftGroups.push({ group: wrRoofGroup, baseY: 0.21 + wrH, liftAmount: 4.5 });
 
+  whRedGroup.userData.floorY = .29;
   whRedGroup.userData.floorPlan = [[wrX, wrZ, wrW, wrD]];
   tagZone(whRedGroup, 'warehouse_red');
   interactiveTargets.push(whRedGroup);

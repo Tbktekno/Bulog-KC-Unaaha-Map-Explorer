@@ -1043,6 +1043,7 @@ export function createTuoy3D(options: Complex3DOptions = {}): Complex3DInstance 
       }
     }
 
+    roofGroup.userData.isRoof = true;
     whGroup.add(roofGroup);
     roofLiftGroups.push({ group: roofGroup, baseY: 0.27 + wallH, liftAmount: 5.4 });
 
@@ -1051,6 +1052,7 @@ export function createTuoy3D(options: Complex3DOptions = {}): Complex3DInstance 
     whGroup.add(whLight);
     nightPointLights.push(whLight);
 
+    whGroup.userData.floorY = .32;
     whGroup.userData.floorPlan = [[cx, cz, width, depth]];
     tagZone(whGroup, zoneId);
     interactiveTargets.push(whGroup);

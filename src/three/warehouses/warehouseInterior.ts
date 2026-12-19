@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
 
 type Slab = [centerX: number, centerZ: number, width: number, depth: number];
 
@@ -10,20 +10,18 @@ const names: Record<string, string> = {
   warehouse_ne: 'Gudang timur laut', warehouse_red: 'Gudang merah',
 };
 
-export function createInterior(building: THREE.Object3D, zone: string, canvas: HTMLCanvasElement) {
+export function createInterior(building: THREE.Object3D, zone: string) {
   const slabs: Slab[] = building.userData.floorPlan;
   const [cx, cz, width, depth] = slabs[0];
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x384458);
-  const sun = new THREE.DirectionalLight(0xfff1d5, 2.15);
-  sun.position.set(-8, 14, 6);
-  scene.add(sun, new THREE.HemisphereLight(0xfffaff, 0xc6d4ea, 1.85));
+  const room = new THREE.Group();
+  room.position.y = building.userData.floorY;
+  room.name = 'Warehouse cutaway';
 
   // Batch repeated details so even a full warehouse only needs a few draw calls.
   const boxGeo = new THREE.BoxGeometry();
   const bagGeo = new RoundedBoxGeometry(1, 1, 1, 1, .24);
   const wheelGeo = new THREE.CylinderGeometry(.5, .5, 1, 16).rotateZ(Math.PI / 2);
-  const material = new THREE.MeshLambertMaterial();
+  const material = new THREE.MeshLambertMaterial({ color: 0xc5c5c5 });
   const batches = new Map<THREE.BufferGeometry, { matrix: THREE.Matrix4; color: THREE.Color }[]>();
   function part(color: number, x: number, y: number, z: number, w: number, h: number, d: number, geo: THREE.BufferGeometry = boxGeo) {
     if (!batches.has(geo)) batches.set(geo, []);
@@ -89,7 +87,7 @@ export function createInterior(building: THREE.Object3D, zone: string, canvas: H
     }
     batches.clear();
   }
-  flush(scene);
+  flush(room);
 
   // Work in each wing's local coordinates. The long axis is the direction of travel.
   const lanes: THREE.Group[] = [];
@@ -100,7 +98,7 @@ export function createInterior(building: THREE.Object3D, zone: string, canvas: H
     const wing = new THREE.Group();
     wing.position.set(x,0,z);
     if (w > d) wing.rotation.y = Math.PI/2;
-    scene.add(wing);
+    room.add(wing);
 
     const aisleCount = span >= 12 ? 2 : 1;
     const aisleWidth = 2.55;
@@ -197,40 +195,62 @@ export function createInterior(building: THREE.Object3D, zone: string, canvas: H
     movers.forEach(move=>move(time));
   }
   update(0);
-  const camera = new THREE.OrthographicCamera(-1,1,1,-1,.1,250);
-  const bounds = new THREE.Box3().setFromObject(scene);
-  const center = bounds.getCenter(new THREE.Vector3());
-  camera.position.copy(center).add(new THREE.Vector3(-60,58,60));
-  const controls = new OrbitControls(camera,canvas);
-  controls.target.copy(center);
-  controls.enableRotate = false;
-  controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
-  controls.touches.ONE = THREE.TOUCH.PAN;
-  controls.minZoom = .65;
-  controls.maxZoom = 5;
-  controls.update();
-  controls.saveState();
-  const view = bounds.applyMatrix4(camera.matrixWorldInverse).getSize(new THREE.Vector3());
-  function resize() {
-    const aspect = canvas.clientWidth/canvas.clientHeight;
-    const space = Math.max(.45, 1 - 192/canvas.clientHeight);
-    const half = Math.max(view.x/aspect*0.55,view.y/(2*space));
-    camera.left = -half*aspect;
-    camera.right = half*aspect;
-    camera.top = half;
-    camera.bottom = -half;
-    camera.updateProjectionMatrix();
+  // Isolate materials before fading. Other buildings share the original cladding.
+  const shell = new Map<THREE.Material, THREE.Material>();
+  const roof = new Map<THREE.Material, THREE.Material>();
+  const parts: {
+    object: THREE.Mesh;
+    original: THREE.Material | THREE.Material[];
+    faded: THREE.Material | THREE.Material[];
+    casts: boolean;
+    visible: boolean;
+    order: number;
+    isRoof: boolean;
+  }[] = [];
+  building.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const original = object.material;
+    const casts = object.castShadow;
+    const visible = object.visible;
+    const isRoof = object.parent?.userData.isRoof;
+    const copies = isRoof ? roof : shell;
+    const clone = (source: THREE.Material) => {
+      let copy = copies.get(source);
+      if (!copy) {
+        copy = source.clone();
+        copy.transparent = true;
+        copy.depthWrite = false;
+        copies.set(source, copy);
+      }
+      return copy;
+    };
+    const faded = Array.isArray(original) ? original.map(clone) : clone(original);
+    const order = object.renderOrder;
+    parts.push({ object, original, faded, casts, visible, order, isRoof });
+  });
+  building.add(room);
+  function reveal(progress: number) {
+    const roofAlpha = 1 - THREE.MathUtils.smoothstep(progress, .18, .79);
+    const wallAlpha = 1 - THREE.MathUtils.smoothstep(progress, .36, 1);
+    roof.forEach((copy, source) => copy.opacity = source.opacity * roofAlpha);
+    shell.forEach((copy, source) => copy.opacity = source.opacity * wallAlpha);
+    for (const item of parts) {
+      const alpha = item.isRoof ? roofAlpha : wallAlpha;
+      item.object.visible = item.visible && alpha > 0;
+      item.object.castShadow = item.casts && alpha === 1;
+      item.object.material = alpha === 1 ? item.original : item.faded;
+      item.object.renderOrder = alpha === 1 ? item.order : item.isRoof ? 3 : 2;
+    }
+    room.visible = progress > .18;
   }
-  resize();
+  reveal(0);
   return {
-    scene, camera, resize, title: names[zone], count, update,
-    zoom(factor:number) {
-      if (!factor) return controls.reset();
-      camera.zoom = THREE.MathUtils.clamp(camera.zoom*factor,controls.minZoom,controls.maxZoom);
-      camera.updateProjectionMatrix();
-    },
+    title: names[zone], count, update, reveal, room,
     dispose() {
-      controls.dispose();
+      room.removeFromParent();
+      reveal(0);
+      roof.forEach(m => m.dispose());
+      shell.forEach(m => m.dispose());
       meshes.forEach(m=>m.dispose());
       for(const geo of [boxGeo,bagGeo,wheelGeo]) geo.dispose();
       material.dispose();
