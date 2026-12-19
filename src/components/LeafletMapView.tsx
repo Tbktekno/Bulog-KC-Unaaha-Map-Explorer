@@ -9,7 +9,7 @@ import {
   type KonaweBuildingLandmark,
   type LandmarkBuildingType,
 } from '../data/konaweLandmarks';
-import { RICE_MILL_DRAWING, RICE_MILL_VIEW_SIZE } from '../data/riceMillDrawing';
+import { landmarkIcon } from './landmarkIcon';
 import {
   buildLeafletInvertedMaskLatLngs,
   computePolygonsBbox,
@@ -69,10 +69,9 @@ function distanceKmToLeafletZoom(distanceKm: number, lat: number, viewportH: num
 }
 
 function compute2dBuildingPx(zoom: number): number {
-  if (zoom <= 15) {
-    return Math.round(Math.max(15, Math.min(34, 15 + ((zoom - 9) / 6) * 19)));
-  }
-  return Math.round(Math.min(82, 34 + ((zoom - 15) / 5) * 48));
+  return Math.round(zoom <= 15
+    ? Math.max(23, 23 + (zoom - 9) * 3.5)
+    : Math.min(88, 44 + (zoom - 15) * 9));
 }
 
 function buildCartoonBuildingDivIcon(
@@ -80,113 +79,11 @@ function buildCartoonBuildingDivIcon(
   isSelected: boolean,
   pxSize: number
 ): L.DivIcon {
-  const strokeColor = isSelected ? '#10b981' : '#0f172a';
-
-  if (bType === 'bulog') {
-    return L.divIcon({
-      className: 'cartoon-building-marker',
-      iconSize: [pxSize, pxSize],
-      iconAnchor: [pxSize / 2, pxSize * 0.88],
-      html: `<div class="bldg-scaler" style="width:${pxSize}px;height:${pxSize}px;display:flex;align-items:center;justify-content:center;">
-        <svg width="${pxSize}" height="${pxSize}" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
-          <!-- Roof ridge ventilator -->
-          <rect x="9" y="2.4" width="10" height="2.4" rx="0.8" fill="#fb923c" stroke="${strokeColor}" stroke-width="1.3"/>
-          <!-- Deep orange Bulog warehouse pitched roof -->
-          <polygon points="1.6,11.6 14,4.2 26.4,11.6" fill="#c2410c" stroke="${strokeColor}" stroke-width="1.8" stroke-linejoin="round"/>
-          <!-- Vibrant orange corrugated warehouse hall walls -->
-          <rect x="2.8" y="11.2" width="22.4" height="12.6" rx="1.4" fill="#f97316" stroke="${strokeColor}" stroke-width="1.8"/>
-          <!-- Cream concrete base plinth -->
-          <rect x="2.8" y="21.4" width="22.4" height="2.6" rx="0.6" fill="#fffbeb" stroke="${strokeColor}" stroke-width="1.2"/>
-          <!-- Navy & gold BULOG header fascia stripe -->
-          <rect x="5.4" y="12.2" width="17.2" height="3" rx="0.6" fill="#1e3a8a" stroke="#facc15" stroke-width="0.9"/>
-          <!-- Wide warehouse roll-up shutter gate -->
-          <rect x="7.8" y="16.2" width="12.4" height="7.6" rx="0.8" fill="#fef3c7" stroke="${strokeColor}" stroke-width="1.4"/>
-          <line x1="8.6" y1="18.3" x2="19.4" y2="18.3" stroke="#92400e" stroke-width="1"/>
-          <line x1="8.6" y1="20.4" x2="19.4" y2="20.4" stroke="#92400e" stroke-width="1"/>
-          <!-- Stacked rice sacks highlight -->
-          <ellipse cx="22.4" cy="21.4" rx="1.6" ry="1.1" fill="#fef08a" stroke="#0f172a" stroke-width="0.9"/>
-          <ellipse cx="22.4" cy="19.8" rx="1.4" ry="1" fill="#fef9c3" stroke="#0f172a" stroke-width="0.9"/>
-        </svg>
-      </div>`,
-    });
-  }
-
-  if (bType === 'mill') {
-    // Proportions come from RICE_MILL_DRAWING — the exact same drawing grid
-    // drives the 3D mill model, so the 2D marker and the 3D building match.
-    const D = RICE_MILL_DRAWING;
-    const steamMarkup = D.steam
-      .map(
-        (puff, idx) =>
-          `<circle cx="${puff.x}" cy="${puff.y}" r="${puff.r}" fill="${
-            idx === 0 ? '#ffffff' : '#f8fafc'
-          }" stroke="${strokeColor}" stroke-width="${idx === 0 ? 0.9 : 0.8}"/>`
-      )
-      .join('');
-    const doorSlatMarkup = D.doorSlatYs
-      .map(
-        (slatY) =>
-          `<line x1="${D.door.x + 0.8}" y1="${slatY}" x2="${
-            D.door.x + D.door.w - 0.8
-          }" y2="${slatY}" stroke="#94a3b8" stroke-width="1"/>`
-      )
-      .join('');
-
-    return L.divIcon({
-      className: 'cartoon-building-marker',
-      iconSize: [pxSize, pxSize],
-      iconAnchor: [pxSize / 2, pxSize * 0.88],
-      html: `<div class="bldg-scaler" style="width:${pxSize}px;height:${pxSize}px;display:flex;align-items:center;justify-content:center;">
-        <svg width="${pxSize}" height="${pxSize}" viewBox="0 0 ${RICE_MILL_VIEW_SIZE} ${RICE_MILL_VIEW_SIZE}" xmlns="http://www.w3.org/2000/svg">
-          <!-- Steam puffs above the husk-burner chimney -->
-          ${steamMarkup}
-          <!-- Husk-burner chimney with amber safety band -->
-          <rect x="${D.chimney.x}" y="${D.chimney.y}" width="${D.chimney.w}" height="${D.chimney.h}" rx="0.6" fill="#475569" stroke="${strokeColor}" stroke-width="1.3"/>
-          <rect x="${D.chimney.x - 0.3}" y="${D.chimney.bandY}" width="${D.chimney.w + 0.6}" height="${D.chimney.bandH}" rx="0.3" fill="#f59e0b" stroke="${strokeColor}" stroke-width="0.8"/>
-          <!-- Diagonal grain auger chute from ridge monitor to paddy silo -->
-          <line x1="${D.chute.x1}" y1="${D.chute.y1}" x2="${D.chute.x2}" y2="${D.chute.y2}" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round"/>
-          <line x1="${D.chute.x1}" y1="${D.chute.y1}" x2="${D.chute.x2}" y2="${D.chute.y2}" stroke="#cbd5e1" stroke-width="1" stroke-linecap="round"/>
-          <!-- Tall metallic paddy silo with golden conical cap -->
-          <rect x="${D.silo.x}" y="${D.silo.y}" width="${D.silo.w}" height="${D.silo.h}" rx="1.2" fill="#e2e8f0" stroke="${strokeColor}" stroke-width="1.5"/>
-          <line x1="${D.silo.x + 1.8}" y1="${D.silo.y + 1}" x2="${D.silo.x + 1.8}" y2="${D.silo.y + D.silo.h - 1}" stroke="#94a3b8" stroke-width="1"/>
-          <polygon points="${D.silo.cap.left},${D.silo.cap.baseY} ${D.silo.cap.apexX},${D.silo.cap.apexY} ${D.silo.cap.right},${D.silo.cap.baseY}" fill="#facc15" stroke="${strokeColor}" stroke-width="1.4" stroke-linejoin="round"/>
-          <!-- Factory roof monitor / skylight on the ridge -->
-          <rect x="${D.monitor.x}" y="${D.monitor.y}" width="${D.monitor.w}" height="${D.monitor.h}" rx="0.6" fill="#fbbf24" stroke="${strokeColor}" stroke-width="1.2"/>
-          <!-- Terracotta-amber pitched hulling hall roof -->
-          <polygon points="${D.roof.left},${D.roof.eaveY} ${D.roof.apexX},${D.roof.apexY} ${D.roof.right},${D.roof.eaveY}" fill="#d97706" stroke="${strokeColor}" stroke-width="1.7" stroke-linejoin="round"/>
-          <!-- Cream hulling hall walls -->
-          <rect x="${D.hall.x}" y="${D.hall.y}" width="${D.hall.w}" height="${D.hall.h}" rx="1.2" fill="#fffbeb" stroke="${strokeColor}" stroke-width="1.7"/>
-          <!-- Concrete yard plinth -->
-          <rect x="${D.plinth.x}" y="${D.plinth.y}" width="${D.plinth.w}" height="${D.plinth.h}" rx="0.6" fill="#cbd5e1" stroke="${strokeColor}" stroke-width="1.1"/>
-          <!-- Forest-green fascia board with golden trim -->
-          <rect x="${D.sign.x}" y="${D.sign.y}" width="${D.sign.w}" height="${D.sign.h}" rx="0.5" fill="#15803d" stroke="#facc15" stroke-width="0.8"/>
-          <!-- Slim awning above the loading bay -->
-          <rect x="${D.awning.x}" y="${D.awning.y}" width="${D.awning.w}" height="${D.awning.h}" rx="0.3" fill="#15803d" stroke="${strokeColor}" stroke-width="0.8"/>
-          <!-- Loading bay roller door with slats -->
-          <rect x="${D.door.x}" y="${D.door.y}" width="${D.door.w}" height="${D.door.h}" rx="0.7" fill="#334155" stroke="${strokeColor}" stroke-width="1.3"/>
-          ${doorSlatMarkup}
-          <!-- Stacked golden paddy sacks at the loading bay -->
-          <ellipse cx="${D.sacks[0].x}" cy="${D.sacks[0].y}" rx="${D.sacks[0].rx}" ry="${D.sacks[0].ry}" fill="#fde047" stroke="#0f172a" stroke-width="0.9"/>
-          <ellipse cx="${D.sacks[1].x}" cy="${D.sacks[1].y}" rx="${D.sacks[1].rx}" ry="${D.sacks[1].ry}" fill="#fef08a" stroke="#0f172a" stroke-width="0.9"/>
-        </svg>
-      </div>`,
-    });
-  }
-
-  const roofColor = bType === 'office' ? '#10b981' : '#0284c7';
-  const accentColor = bType === 'office' ? '#1e293b' : '#f59e0b';
-
   return L.divIcon({
     className: 'cartoon-building-marker',
     iconSize: [pxSize, pxSize],
     iconAnchor: [pxSize / 2, pxSize * 0.86],
-    html: `<div class="bldg-scaler" style="width:${pxSize}px;height:${pxSize}px;display:flex;align-items:center;justify-content:center;">
-      <svg width="${pxSize}" height="${pxSize}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <rect x="3.5" y="10" width="17" height="10.5" rx="1.5" fill="#fffbeb" stroke="${strokeColor}" stroke-width="1.9"/>
-        <polygon points="2.2,10.5 12,3.8 21.8,10.5" fill="${roofColor}" stroke="${strokeColor}" stroke-width="1.8" stroke-linejoin="round"/>
-        <rect x="9.5" y="14.5" width="${bType === 'warehouse' ? '5' : '4'}" height="6" rx="0.8" fill="${accentColor}" stroke="#0f172a" stroke-width="1.3"/>
-      </svg>
-    </div>`,
+    html: landmarkIcon(bType, isSelected, pxSize),
   });
 }
 

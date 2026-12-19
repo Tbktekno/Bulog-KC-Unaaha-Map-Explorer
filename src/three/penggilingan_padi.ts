@@ -431,7 +431,7 @@ export function buildPabrikPadiComplex(
       group.add(ring);
     }
 
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.94, 0.85, 18), roofMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.94, 0.85, 18), machineAccentMat);
     cone.position.set(siloX, 4.36, sz);
     cone.castShadow = true;
     group.add(cone);
@@ -614,6 +614,8 @@ const LANDMARK_FOOTPRINT = 1.25;
  */
 export function buildPabrikPadiLandmark(maxAniso: number): PabrikPadiLandmarkRig {
   const rig = buildPabrikPadiComplex(0, 0, maxAniso, {
+    accentColor: 0xffb51b,
+    roofColor: 0x079668,
     rotationY: 0,
     title: 'PENGGILINGAN PADI',
     subtitle: 'GABAH & BERAS · KONAWE',

@@ -1,3 +1,4 @@
+import { buildLandmarkBuilding } from './landmarkBuildings';
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Lock } from 'lucide-react';
@@ -976,74 +977,11 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
     landmarkGroup.visible = propsRef.current.layers.landmarks;
     scene.add(landmarkGroup);
 
-    const yardPadGeo = new THREE.BoxGeometry(1.12, 0.06, 0.88);
-    yardPadGeo.translate(0, 0.03, 0);
-    // -------------------------------------------------------------------------
-    // Rice Mill Factory (Pabrik Penggilingan Padi)
-    // Full 3D mill complex (milling hall, silos, cyclone, conveyor, truck and
-    // gatehouse) from penggilingan_padi.ts. It is merged to one mesh per
-    // material once and cloned for every mill landmark, keeping 20+ mills
-    // cheap to draw.
-    // -------------------------------------------------------------------------
     const millLandmarkRig = buildPabrikPadiLandmark(maxAniso);
-
-    const whBodyGeo = new THREE.BoxGeometry(0.94, 0.44, 0.58);
-    whBodyGeo.translate(0, 0.28, 0);
-    const whRoofGeo = new THREE.ConeGeometry(0.64, 0.28, 4);
-    whRoofGeo.rotateY(Math.PI / 4);
-    whRoofGeo.scale(1.25, 1, 0.88);
-    whRoofGeo.translate(0, 0.64, 0);
-    const whBayGeo = new THREE.BoxGeometry(0.36, 0.26, 0.04);
-    whBayGeo.translate(0, 0.19, 0.29);
-    const whAwningGeo = new THREE.BoxGeometry(0.46, 0.05, 0.14);
-    whAwningGeo.translate(0, 0.35, 0.34);
-
-    const offBodyGeo = new THREE.BoxGeometry(0.76, 0.6, 0.54);
-    offBodyGeo.translate(0, 0.36, 0);
-    const offRoofGeo = new THREE.ConeGeometry(0.58, 0.28, 4);
-    offRoofGeo.rotateY(Math.PI / 4);
-    offRoofGeo.scale(1.15, 1, 0.88);
-    offRoofGeo.translate(0, 0.8, 0);
-    const offGlassGeo = new THREE.BoxGeometry(0.58, 0.12, 0.56);
-    offGlassGeo.translate(0, 0.45, 0);
-    const offTrimGeo = new THREE.BoxGeometry(0.26, 0.08, 0.06);
-    offTrimGeo.translate(0, 0.67, 0.26);
-
-    // Orange Bulog Rice Warehouse composite geometries (9 distinct parts)
-    const bulogPlinthGeo = new THREE.BoxGeometry(1.04, 0.08, 0.68);
-    bulogPlinthGeo.translate(0, 0.08, 0);
-    const bulogBodyGeo = new THREE.BoxGeometry(1.0, 0.44, 0.64);
-    bulogBodyGeo.translate(0, 0.34, 0);
-    const bulogRoofGeo = new THREE.ConeGeometry(0.72, 0.28, 4);
-    bulogRoofGeo.rotateY(Math.PI / 4);
-    bulogRoofGeo.scale(1.16, 1, 0.86);
-    bulogRoofGeo.translate(0, 0.69, 0);
-    const bulogVentGeo = new THREE.BoxGeometry(0.56, 0.09, 0.16);
-    bulogVentGeo.translate(0, 0.85, 0);
-    const bulogSignGeo = new THREE.BoxGeometry(0.68, 0.13, 0.03);
-    bulogSignGeo.translate(0, 0.49, 0.33);
-    const bulogAwningGeo = new THREE.BoxGeometry(0.54, 0.05, 0.16);
-    bulogAwningGeo.translate(0, 0.38, 0.38);
-    const bulogDoorGeo = new THREE.BoxGeometry(0.42, 0.28, 0.04);
-    bulogDoorGeo.translate(0, 0.2, 0.32);
-    const bulogSackGeo = new THREE.BoxGeometry(0.2, 0.12, 0.14);
-    bulogSackGeo.translate(0.36, 0.12, 0.37);
-
-    const yardMat = new THREE.MeshToonMaterial({ color: 0x334155, gradientMap: toonGradient });
-    const wallCreamMat = new THREE.MeshToonMaterial({ color: 0xfffbeb, gradientMap: toonGradient });
-    const siloMetalMat = new THREE.MeshToonMaterial({ color: 0xcbd5e1, gradientMap: toonGradient });
-    const siloGoldMat = new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: toonGradient });
-    const whRoofMat = new THREE.MeshToonMaterial({ color: 0x0284c7, gradientMap: toonGradient });
-    const whDoorMat = new THREE.MeshToonMaterial({ color: 0xf59e0b, gradientMap: toonGradient });
-    const offRoofMat = new THREE.MeshToonMaterial({ color: 0x10b981, gradientMap: toonGradient });
-    const offGlassMat = new THREE.MeshToonMaterial({ color: 0x1e293b, gradientMap: toonGradient });
-    const bulogOrangeMat = new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: toonGradient });
-    const bulogRoofMat = new THREE.MeshToonMaterial({ color: 0xc2410c, gradientMap: toonGradient });
-    const bulogAccentOrangeMat = new THREE.MeshToonMaterial({ color: 0xfb923c, gradientMap: toonGradient });
-    const bulogNavyMat = new THREE.MeshToonMaterial({ color: 0x1e3a8a, gradientMap: toonGradient });
-    const bulogRiceSackMat = new THREE.MeshToonMaterial({ color: 0xfef3c7, gradientMap: toonGradient });
     const bulogSignTex = createBulogSignTexture(maxAniso);
     const bulogSignMat = new THREE.MeshBasicMaterial({ map: bulogSignTex });
+    const officeModel = buildLandmarkBuilding(true, bulogSignMat);
+    const warehouseModel = buildLandmarkBuilding(false, bulogSignMat);
     const landmarkHitGeo = new THREE.SphereGeometry(1.15, 8, 8);
     const landmarkHitMeshes: THREE.Mesh[] = [];
 
@@ -1066,46 +1004,11 @@ export const KonaweViewport: React.FC<KonaweViewportProps> = ({
       // Slight deterministic variety in building orientation so clusters look natural
       group.rotation.y = ((idx * 37) % 8 - 4) * 0.08;
 
-      let baseTopY = 0.95;
-      if (lm.buildingType !== 'mill') {
-        group.add(new THREE.Mesh(yardPadGeo, yardMat));
-      }
-      if (lm.buildingType === 'office') {
-        const body = new THREE.Mesh(offBodyGeo, wallCreamMat);
-        body.castShadow = true;
-        const roof = new THREE.Mesh(offRoofGeo, offRoofMat);
-        roof.castShadow = true;
-        const glass = new THREE.Mesh(offGlassGeo, offGlassMat);
-        const trim = new THREE.Mesh(offTrimGeo, siloGoldMat);
-        group.add(body, roof, glass, trim);
-        baseTopY = 1.06;
-      } else if (lm.buildingType === 'bulog') {
-        const plinth = new THREE.Mesh(bulogPlinthGeo, wallCreamMat);
-        const body = new THREE.Mesh(bulogBodyGeo, bulogOrangeMat);
-        body.castShadow = true;
-        const roof = new THREE.Mesh(bulogRoofGeo, bulogRoofMat);
-        roof.castShadow = true;
-        const vent = new THREE.Mesh(bulogVentGeo, bulogAccentOrangeMat);
-        vent.castShadow = true;
-        const sign = new THREE.Mesh(bulogSignGeo, bulogSignMat);
-        const awning = new THREE.Mesh(bulogAwningGeo, bulogNavyMat);
-        const door = new THREE.Mesh(bulogDoorGeo, siloMetalMat);
-        const sack = new THREE.Mesh(bulogSackGeo, bulogRiceSackMat);
-        group.add(plinth, body, roof, vent, sign, awning, door, sack);
-        baseTopY = 1.06;
-      } else if (lm.buildingType === 'warehouse') {
-        const body = new THREE.Mesh(whBodyGeo, wallCreamMat);
-        body.castShadow = true;
-        const roof = new THREE.Mesh(whRoofGeo, whRoofMat);
-        roof.castShadow = true;
-        const bay = new THREE.Mesh(whBayGeo, whDoorMat);
-        const awning = new THREE.Mesh(whAwningGeo, yardMat);
-        group.add(body, roof, bay, awning);
-        baseTopY = 0.9;
-      } else {
-        group.add(millLandmarkRig.group.clone(true));
-        baseTopY = millLandmarkRig.topY;
-      }
+      const isOffice = lm.buildingType === 'office';
+      const isMill = lm.buildingType === 'mill';
+      const model = isMill ? millLandmarkRig.group : isOffice ? officeModel : warehouseModel;
+      group.add(model.clone(true));
+      const baseTopY = isMill ? millLandmarkRig.topY : isOffice ? 1.12 : 0.88;
 
       const hitMesh = new THREE.Mesh(landmarkHitGeo, hitMat);
       hitMesh.position.y = 0.45;
