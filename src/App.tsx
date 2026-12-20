@@ -68,10 +68,17 @@ function getCardinalLabel(headingDeg: number): string {
 }
 
 export default function App() {
-  return <DemoLogin>{logout => <MapDashboard logout={logout} />}</DemoLogin>;
+  const dashboard = window.location.pathname.replace(/\/+$/, '') === '/dashboard';
+  return dashboard
+    ? <DemoLogin>{logout => <MapExplorer logout={logout} />}</DemoLogin>
+    : <MapExplorer />;
 }
 
-function MapDashboard({ logout }: { logout: () => void }) {
+function MapExplorer({ logout }: { logout?: () => void }) {
+  const landing = !logout;
+  useEffect(() => {
+    document.title = landing ? 'Peta 3D · BULOG KC Unaaha' : 'Dashboard BULOG KC Unaaha';
+  }, [landing]);
   const [viewMode, setViewMode] = useState<AppViewMode>('3d');
   const [basemapId, setBasemapId] = useState<LeafletBasemapId>('osm');
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -199,7 +206,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
         }
         setLandmarkPositions(nextPos);
         setLockedLandmarkLabels(serverSnap.lockedLabels);
-        persistLiveLandmarkState(nextPos, serverSnap.lockedLabels);
+        if (!landing) persistLiveLandmarkState(nextPos, serverSnap.lockedLabels);
       }
     });
     return () => {
@@ -208,8 +215,8 @@ function MapDashboard({ logout }: { logout: () => void }) {
   }, []);
 
   useEffect(() => {
-    persistLiveLandmarkState(landmarkPositions, lockedLandmarkLabels);
-  }, [landmarkPositions, lockedLandmarkLabels]);
+    if (!landing) persistLiveLandmarkState(landmarkPositions, lockedLandmarkLabels);
+  }, [landing, landmarkPositions, lockedLandmarkLabels]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -637,7 +644,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
           measureMode={measureMode}
           measurePoints={measurePoints}
           landmarks={landmarks}
-          landmarksLocked={false}
+          landmarksLocked={landing}
           lockedLandmarkLabels={lockedLandmarkLabels}
           customPolygons={[]}
           selectedPoi={selectedPoi}
@@ -661,7 +668,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
           measureMode={measureMode}
           measurePoints={measurePoints}
           landmarks={landmarks}
-          landmarksLocked={false}
+          landmarksLocked={landing}
           lockedLandmarkLabels={lockedLandmarkLabels}
           customPolygons={[]}
           selectedPoi={selectedPoi}
@@ -874,7 +881,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
       )}
 
       {/* Landmark Per-Point Lock & JSON/TXT Default Position Drawer */}
-      <LandmarkLockPanel
+      {!landing && <LandmarkLockPanel
         open={showLockPanel}
         onClose={() => setShowLockPanel(false)}
         landmarks={landmarks}
@@ -890,18 +897,18 @@ function MapDashboard({ logout }: { logout: () => void }) {
         onDownloadTxt={handleDownloadTxt}
         onImportFile={handleImportLandmarksFile}
         onFocusLandmark={handleFocusLandmarkFromPanel}
-      />
+      />}
 
       {/* Right-side Rice Mill Info Dialog (opens after zoom-in finishes) */}
       {!showDistancePanel && !showLockPanel && (
         <MillInfoDialog
           landmark={activeMillLandmark}
           isLocked={
-            activeMillLandmark ? lockedLandmarkLabels.includes(activeMillLandmark.label) : false
+            landing || (!!activeMillLandmark && lockedLandmarkLabels.includes(activeMillLandmark.label))
           }
           onClose={() => setActiveMillLabel(null)}
           onFocusLocation={handleFocusLandmarkFromPanel}
-          onToggleLock={handleToggleLockLandmark}
+          onToggleLock={landing ? undefined : handleToggleLockLandmark}
         />
       )}
 
@@ -920,7 +927,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
         showDistancePanel={showDistancePanel}
         onToggleDistancePanel={handleToggleDistancePanel}
         showLockPanel={showLockPanel}
-        onToggleLockPanel={handleToggleLockPanel}
+        onToggleLockPanel={landing ? undefined : handleToggleLockPanel}
         lockedLandmarkCount={lockedLandmarkLabels.length}
         totalLandmarkCount={landmarks.length}
         measureMode={measureMode}
@@ -934,6 +941,7 @@ function MapDashboard({ logout }: { logout: () => void }) {
   return (
     <>
       {activeScene === 'map' ? (
+        landing ? mapContent :
         <DashboardLayout locations={landmarks} focus={lm => handleFocusLandmarkFromPanel(lm, true)} logout={logout}>
           {mapContent}
         </DashboardLayout>

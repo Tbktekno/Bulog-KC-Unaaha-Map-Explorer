@@ -7,7 +7,7 @@ interface MillInfoDialogProps {
   isLocked: boolean;
   onClose: () => void;
   onFocusLocation: (landmark: KonaweBuildingLandmark) => void;
-  onToggleLock: (label: string) => void;
+  onToggleLock?: (label: string) => void;
 }
 
 function getMillScaleDescription(label: string): string {
@@ -116,7 +116,7 @@ export const MillInfoDialog: React.FC<MillInfoDialogProps> = ({
           <Crosshair className="h-3.5 w-3.5 shrink-0" />
           <span>Fokus Lokasi</span>
         </button>
-        <button
+        {onToggleLock && <button
           type="button"
           onClick={() => onToggleLock(landmark.label)}
           className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-slate-900 px-3 py-2 text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
@@ -136,7 +136,7 @@ export const MillInfoDialog: React.FC<MillInfoDialogProps> = ({
               <span>Kunci Titik</span>
             </>
           )}
-        </button>
+        </button>}
       </div>
     </aside>
   );

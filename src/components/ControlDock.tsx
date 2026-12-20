@@ -29,7 +29,7 @@ interface ControlDockProps {
   showDistancePanel: boolean;
   onToggleDistancePanel: () => void;
   showLockPanel: boolean;
-  onToggleLockPanel: () => void;
+  onToggleLockPanel?: () => void;
   lockedLandmarkCount: number;
   totalLandmarkCount: number;
   measureMode: boolean;
@@ -212,19 +212,21 @@ export const ControlDock: React.FC<ControlDockProps> = ({
               <span>Tampilkan Rute</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onToggleLockPanel}
-              title="Kunci titik lokasi tiap landmark, simpan sebagai posisi default, atau ekspor JSON/TXT"
-              className={`flex items-center gap-1.5 rounded-xl border-2 border-slate-900 px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-                showLockPanel
-                  ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
-                  : 'bg-slate-100 text-slate-800 hover:bg-emerald-100'
-              }`}
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>{`Kunci Titik (${lockedLandmarkCount}/${totalLandmarkCount})`}</span>
-            </button>
+            {onToggleLockPanel && (
+              <button
+                type="button"
+                onClick={onToggleLockPanel}
+                title="Kunci titik lokasi tiap landmark, simpan sebagai posisi default, atau ekspor JSON/TXT"
+                className={`flex items-center gap-1.5 rounded-xl border-2 border-slate-900 px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  showLockPanel
+                    ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
+                    : 'bg-slate-100 text-slate-800 hover:bg-emerald-100'
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span>{`Kunci Titik (${lockedLandmarkCount}/${totalLandmarkCount})`}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
