@@ -195,7 +195,7 @@ export function StaffLogin({ children }: { children: (user: Session) => ReactNod
           </div>
           {error && (
             <p role="alert" className="text-sm font-bold text-red-700">
-              Email atau kata sandi salah.
+              {error}
             </p>
           )}
           <button
