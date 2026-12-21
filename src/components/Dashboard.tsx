@@ -1,7 +1,7 @@
 import { roles, type Session } from '../access';
 import sites from '../data/sites.json';
 import { StaffPanel } from './StaffPanel';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ClipboardList,
   Users,
@@ -17,6 +17,8 @@ import {
   LogOut,
   Map,
   MapPin,
+  Maximize2,
+  Minimize2,
   Search,
   User,
   X,
@@ -248,6 +250,56 @@ export function DashboardLayout({
   const wide = !compact || mobileOpen;
   const toggleLabel = wide ? 'Ciutkan sidebar' : 'Perluas sidebar';
 
+  // Map-area fullscreen: native Fullscreen API with a CSS fallback for
+  // browsers or iframes where the API is unavailable or blocked.
+  const mapStage = useRef<HTMLDivElement>(null);
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
+  const fullscreen = nativeFullscreen || pseudoFullscreen;
+  const fullscreenLabel = fullscreen ? 'Keluar layar penuh' : 'Tampilkan peta layar penuh';
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setNativeFullscreen(document.fullscreenElement === mapStage.current);
+      // Both map renderers listen for viewport changes.
+      window.dispatchEvent(new Event('resize'));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(new Event('resize'));
+    if (!pseudoFullscreen) return;
+    const exitOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPseudoFullscreen(false);
+    };
+    window.addEventListener('keydown', exitOnEscape);
+    return () => window.removeEventListener('keydown', exitOnEscape);
+  }, [pseudoFullscreen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const stage = mapStage.current;
+    if (!stage) return;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => setPseudoFullscreen(false));
+      return;
+    }
+    if (pseudoFullscreen) {
+      setPseudoFullscreen(false);
+      return;
+    }
+    if (document.fullscreenEnabled && typeof stage.requestFullscreen === 'function') {
+      try {
+        await stage.requestFullscreen();
+        return;
+      } catch {
+        // Fall through to the CSS fullscreen fallback (e.g. sandboxed iframe).
+      }
+    }
+    setPseudoFullscreen(true);
+  }, [pseudoFullscreen]);
+
   useLayoutEffect(() => {
     sessionStorage.setItem('unaaha.sidebar', compact ? 'compact' : 'full');
     // Both map renderers listen for viewport changes.
@@ -285,6 +337,17 @@ export function DashboardLayout({
           KC Unaaha<div className="text-xs font-bold text-slate-600">Dashboard</div>
         </div>
         <div className="ml-auto flex items-center gap-2 text-sm font-bold">
+          <button
+            type="button"
+            title={fullscreenLabel}
+            aria-label={fullscreenLabel}
+            aria-pressed={fullscreen}
+            className={button + ' bg-white'}
+            onClick={() => void toggleFullscreen()}
+          >
+            {fullscreen ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
+            <span className="hidden sm:inline">Layar penuh</span>
+          </button>
           <User className="size-9 rounded-full border-2 bg-sky-200 p-1.5" />
           <span className="hidden sm:inline">
             {session.name}
@@ -404,13 +467,33 @@ export function DashboardLayout({
             {wide && 'Keluar'}
           </button>
         </aside>
-        <div id="map" tabIndex={-1} className="min-w-0 flex-1 overflow-hidden [contain:layout]">
+        <div
+          ref={mapStage}
+          id="map"
+          tabIndex={-1}
+          className={
+            'relative min-w-0 flex-1 overflow-hidden [contain:layout]' +
+            (pseudoFullscreen ? ' fixed inset-0 z-[1500]' : '')
+          }
+        >
           {reports ? (
             <Suspense fallback={<p className="p-5">Memuat laporan…</p>}>
               <Maklon key={session.role + session.sites.join()} session={session} />
             </Suspense>
           ) : (
             children
+          )}
+          {fullscreen && (
+            <button
+              type="button"
+              title="Keluar layar penuh"
+              aria-label="Keluar layar penuh"
+              className={button + ' absolute left-1/2 top-4 z-[545] -translate-x-1/2 bg-amber-300'}
+              onClick={() => void toggleFullscreen()}
+            >
+              <Minimize2 size={19} />
+              <span className="hidden sm:inline">Keluar layar penuh</span>
+            </button>
           )}
         </div>
       </div>
