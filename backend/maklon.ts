@@ -107,7 +107,7 @@ export function maklon(db: Firestore) {
     try {
       const result = await db.runTransaction(async (tx) => {
         const site = String(req.query.site || '');
-        if (actor.role === 'gudang') {
+        if (actor.role === 'gudang' || (actor.role === 'admin' && sites.some((s) => s.id === site && s.kind === 'warehouse'))) {
           await assigned(tx, actor, site, true);
           return {
             shipments: (await tx.get(rows.where('warehouse', '==', site))).docs.map((d) => d.data()),

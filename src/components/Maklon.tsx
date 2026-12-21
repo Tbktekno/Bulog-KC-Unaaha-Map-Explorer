@@ -80,8 +80,8 @@ function Receipt({
   );
 }
 
-export default function Maklon({ session }: { session: Session }) {
-  const store = session.role === 'gudang',
+export default function Maklon({ session, mode, initialKind = 'gkp' }: { session: Session; mode?: 'warehouse'; initialKind?: Kind }) {
+  const store = session.role === 'gudang' || mode === 'warehouse',
     admin = session.role === 'admin',
     readOnly = session.role === 'pimpinan';
   const choices = sites.filter(
@@ -98,7 +98,7 @@ export default function Maklon({ session }: { session: Session }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
-  const [kind, setKind] = useState<Kind>('gkp');
+  const [kind, setKind] = useState<Kind>(initialKind);
   const [edit, setEdit] = useState<Entry>();
   const [formKey, setFormKey] = useState(0);
   const [requests,setRequests]=useState<Array<{id:string;order:string;entry:string|null;site:string;reason:string;status:string}>>([]);

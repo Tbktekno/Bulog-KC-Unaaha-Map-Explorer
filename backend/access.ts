@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Express, RequestHandler } from 'express';
 import { roles, type Profile } from '../src/access';
 import sites from '../src/data/sites.json' with { type: 'json' };
@@ -40,7 +41,12 @@ export function installAccess(app: Express) {
       throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON tidak valid atau project_id berbeda.');
     }
   }
-  const firebase = initializeApp({ projectId, ...(credential ? { credential } : {}) });
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const firebase = initializeApp({
+    projectId,
+    ...(credential ? { credential } : {}),
+    ...(proxy && !emulator ? { httpAgent: new HttpsProxyAgent(proxy) } : {}),
+  });
   // Separate records from the legacy application's users and operational reports.
   const db = getFirestore(firebase);
   const staff = db.collection('map-staff');
@@ -99,6 +105,53 @@ export function installAccess(app: Express) {
       const actor: Profile = res.locals.actor;
       const mine = await assignments.where('uid', '==', actor.uid).get();
       res.json({ ...actor, sites: mine.docs.map((d) => d.id) });
+    } catch {
+      res.sendStatus(503);
+    }
+  });
+  app.get('/api/overview', authorize(false), async (_, res) => {
+    try {
+      const actor: Profile = res.locals.actor;
+      const links = actor.role === 'admin' || actor.role === 'pimpinan'
+        ? null
+        : await assignments.where('uid', '==', actor.uid).get();
+      const visible = links ? new Set(links.docs.map((doc) => doc.id)) : null;
+      const [orderSnap, entrySnap, destinationSnap, requestSnap] = await Promise.all([
+        db.collection('map-orders').get(),
+        db.collection('map-entries').get(),
+        db.collection('map-destinations').get(),
+        actor.role === 'admin' ? db.collection('map-delete-requests').where('status', '==', 'pending').get() : Promise.resolve(null),
+      ]);
+      const orders = orderSnap.docs.filter((doc) => !visible || visible.has(String(doc.get('site'))));
+      const entries = entrySnap.docs.filter((doc) => {
+        if (!visible) return true;
+        return actor.role === 'gudang'
+          ? visible.has(String(doc.get('warehouse')))
+          : visible.has(String(doc.get('site')));
+      });
+      const destinations = destinationSnap.docs.filter((doc) => actor.role !== 'gudang' || !visible || visible.has(doc.id));
+      const pending = entries.filter((doc) => doc.get('kind') === 'kirim' && doc.get('accepted') === undefined).length;
+      const rejected = entries.filter((doc) => doc.get('kind') === 'kirim' && typeof doc.get('accepted') === 'number' && doc.get('accepted') < doc.get('qty.sak')).length;
+      const alerts = entries.filter((doc) => doc.get('kind') === 'kirim' &&
+        (doc.get('accepted') === undefined || (typeof doc.get('accepted') === 'number' && doc.get('accepted') < doc.get('qty.sak'))))
+        .slice(0, 30).map((doc) => ({
+          id: doc.id,
+          site: doc.get('site'),
+          warehouse: doc.get('warehouse'),
+          noPo: doc.get('noPo'),
+          date: doc.get('date'),
+          status: doc.get('accepted') === undefined ? 'Menunggu penerimaan' : 'Ada tolakan',
+        }));
+      res.set('Cache-Control', 'no-store').json({
+        mills: sites.filter((site) => site.kind === 'mill' && (!visible || visible.has(site.id))).length,
+        warehouses: sites.filter((site) => site.kind === 'warehouse' && (!visible || visible.has(site.id))).length,
+        openWarehouses: destinations.filter((doc) => doc.get('open') === true).length,
+        activeOrders: actor.role === 'gudang' ? null : orders.filter((doc) => doc.get('closed') !== true).length,
+        pendingShipments: pending,
+        rejectedShipments: rejected,
+        pendingRequests: requestSnap?.size ?? 0,
+        alerts,
+      });
     } catch {
       res.sendStatus(503);
     }

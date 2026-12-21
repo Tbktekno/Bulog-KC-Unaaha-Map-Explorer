@@ -4,6 +4,12 @@ import { StaffPanel } from './StaffPanel';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ClipboardList,
+  Activity,
+  Bell,
+  FileText,
+  Settings,
+  Truck,
+  ShieldAlert,
   Users,
   PanelLeftOpen,
   PanelLeftClose,
@@ -215,6 +221,17 @@ export function StaffLogin({ children }: { children: (user: Session) => ReactNod
 
 const categories = { warehouse: 'Gudang', bulog: 'Gudang', office: 'Kantor', mill: 'Penggilingan' };
 const Maklon = lazy(() => import('./Maklon'));
+type View = 'overview' | 'map' | 'monitoring' | 'maklon' | 'penerimaan' | 'settings';
+type Overview = {
+  mills: number;
+  warehouses: number;
+  openWarehouses: number;
+  activeOrders: number | null;
+  pendingShipments: number;
+  rejectedShipments: number;
+  pendingRequests: number;
+  alerts: Array<{ id: string; site: string; warehouse: string; noPo: string; date: string; status: string }>;
+};
 export function DashboardLayout({
   locations,
   focus,
@@ -226,14 +243,32 @@ export function DashboardLayout({
   focus: (item: KonaweBuildingLandmark) => void;
   session: Session;
 }) {
-  const [reports, setReports] = useState(location.pathname === '/dashboard/maklon');
-  function switchPage(open: boolean) {
+  const [view, setView] = useState<View>(() => {
+    const path = location.pathname.split('/')[2];
+    return ['map', 'monitoring', 'maklon', 'penerimaan', 'settings'].includes(path) ? path as View : 'overview';
+  });
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [maklonKind, setMaklonKind] = useState<'gkp' | 'kirim'>('gkp');
+  const [overviewError, setOverviewError] = useState('');
+  const refreshOverview = useCallback(async () => {
+    try {
+      const { internal } = await import('../firebaseClient');
+      setOverview(await (await internal('overview')).json());
+      setOverviewError('');
+    } catch {
+      setOverviewError('Ringkasan belum dapat dimuat.');
+    }
+  }, []);
+  useEffect(() => { void refreshOverview(); }, [refreshOverview]);
+  function switchPage(next: View) {
     setMobileOpen(false);
-    setReports(open);
-    history.replaceState(null, '', open ? '/dashboard/maklon' : '/dashboard');
+    setView(next);
+    history.replaceState(null, '', next === 'overview' ? '/dashboard' : '/dashboard/' + next);
+    if (next === 'overview' || next === 'monitoring') void refreshOverview();
   }
   const adminPanel = useRef<HTMLDialogElement>(null);
   const [managing, setManaging] = useState(false);
+  const [staffTab, setStaffTab] = useState<'assignments' | 'users'>('assignments');
   const directory = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
   const assigned = sites.filter((s) => session.sites.includes(s.id)).map((s) => s.label);
@@ -313,13 +348,20 @@ export function DashboardLayout({
     directory.current?.showModal();
   }
 
-  const links = [
-    { label: 'Lokasi', icon: MapPin, category: '' },
-    { label: 'Gudang', icon: Warehouse, category: 'Gudang' },
-    { label: 'Penggilingan', icon: Wheat, category: 'Penggilingan' },
-    { label: 'Kantor', icon: Building2, category: 'Kantor' },
-  ];
   const row = button + ' w-full min-h-11 ' + (wide ? 'justify-start! gap-3!' : 'px-0!');
+  const navItem = (label: string, Icon: typeof Map, action: () => void, active = false) => (
+    <button key={label} title={label} aria-label={label} aria-current={active ? 'page' : undefined}
+      className={row + (active ? ' bg-amber-300' : ' bg-white')} onClick={action}>
+      <Icon size={19} />{wide && label}
+    </button>
+  );
+  const stat = (label: string, value: number | null | undefined, Icon: typeof Map, action?: () => void) => (
+    <button key={label} type="button" disabled={!action} onClick={action}
+      className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-slate-900 bg-[#fffdf7] p-3 text-left shadow-[3px_3px_0_#0f172a] disabled:cursor-default sm:p-4">
+      <span className="rounded-xl bg-sky-100 p-2"><Icon size={21} /></span>
+      <span className="min-w-0"><small className="block text-xs font-bold text-slate-600">{label}</small><strong className="text-2xl font-black">{value == null ? '—' : value}</strong></span>
+    </button>
+  );
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex items-center gap-4 border-b-2 bg-[#fffdf7] px-4 py-3">
@@ -337,7 +379,12 @@ export function DashboardLayout({
           KC Unaaha<div className="text-xs font-bold text-slate-600">Dashboard</div>
         </div>
         <div className="ml-auto flex items-center gap-2 text-sm font-bold">
-          <button
+          <button type="button" className={button + ' bg-white'} title="Lihat notifikasi operasional"
+            aria-label="Lihat notifikasi operasional" onClick={() => switchPage('monitoring')}>
+            <Bell size={19} />{overview && (overview.pendingShipments + overview.rejectedShipments + overview.pendingRequests) > 0 &&
+              <span className="rounded-full bg-rose-600 px-1.5 text-xs text-white">{overview.pendingShipments + overview.rejectedShipments + overview.pendingRequests}</span>}
+          </button>
+          {(view === 'overview' || view === 'map') && <button
             type="button"
             title={fullscreenLabel}
             aria-label={fullscreenLabel}
@@ -347,7 +394,7 @@ export function DashboardLayout({
           >
             {fullscreen ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
             <span className="hidden sm:inline">Layar penuh</span>
-          </button>
+          </button>}
           <User className="size-9 rounded-full border-2 bg-sky-200 p-1.5" />
           <span className="hidden sm:inline">
             {session.name}
@@ -393,69 +440,24 @@ export function DashboardLayout({
               {wide ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
             </button>
           </div>
-          <nav id="map-links" aria-label="Navigasi peta" className="space-y-3">
-            <a
-              href="/dashboard"
-              onClick={(e) => {
-                e.preventDefault();
-                switchPage(false);
-              }}
-              title="Peta"
-              aria-label="Peta"
-              aria-current={reports ? undefined : 'page'}
-              className={row + (reports ? ' bg-white' : ' bg-amber-300')}
-            >
-              <Map size={19} />
-              {wide && 'Peta'}
-            </a>
-            <button
-              title="Maklon"
-              aria-label="Maklon"
-              aria-current={reports ? 'page' : undefined}
-              className={row + (reports ? ' bg-amber-300' : ' bg-white')}
-              onClick={() => switchPage(true)}
-            >
-              <ClipboardList size={19} />
-              {wide && (session.role === 'gudang' ? 'Penerimaan' : 'Maklon')}
-            </button>
-            {session.role === 'admin' && (
-              <button
-                title="Petugas dan penugasan"
-                aria-label="Petugas dan penugasan"
-                className={row + ' bg-emerald-200'}
-                onClick={() => {
-                  setMobileOpen(false);
-                  setManaging(true);
-                  adminPanel.current?.showModal();
-                }}
-              >
-                <Users size={19} />
-                {wide && 'Penugasan'}
-              </button>
-            )}
-            {['maklon', 'gudang'].includes(session.role) && (
-              <button
-                title="Lokasi saya"
-                aria-label="Lokasi saya"
-                className={row + ' bg-emerald-200'}
-                onClick={() => browse('', true)}
-              >
-                <User size={19} />
-                {wide && 'Lokasi saya'}
-              </button>
-            )}
-            {links.map(({ label, icon: Icon, category }) => (
-              <button
-                key={label}
-                title={label}
-                aria-label={label}
-                onClick={() => browse(category)}
-                className={row + (category ? ' bg-white' : ' bg-sky-200')}
-              >
-                <Icon size={19} />
-                {wide && label}
-              </button>
-            ))}
+          <nav id="map-links" aria-label="Navigasi dashboard" className="space-y-2">
+            {navItem('Dashboard', Map, () => switchPage('overview'), view === 'overview')}
+            {navItem('Peta', MapPin, () => switchPage('map'), view === 'map')}
+            {navItem('Monitoring', Activity, () => switchPage('monitoring'), view === 'monitoring')}
+            {wide && <p className="px-2 pt-4 text-[11px] font-black tracking-widest text-slate-500">DATA MASTER</p>}
+            {session.role === 'admin' && navItem('Pengguna', Users, () => { setStaffTab('users'); setManaging(true); adminPanel.current?.showModal(); setMobileOpen(false); })}
+            {session.role === 'admin' && navItem('Penugasan', ClipboardList, () => { setStaffTab('assignments'); setManaging(true); adminPanel.current?.showModal(); setMobileOpen(false); })}
+            {session.role === 'maklon' || session.role === 'gudang' ? navItem('Lokasi saya', User, () => browse('', true)) : null}
+            {session.role !== 'gudang' && navItem('Mitra', Wheat, () => browse('Penggilingan'))}
+            {navItem('Gudang', Warehouse, () => browse('Gudang'))}
+            {session.role !== 'gudang' && navItem('Data PO', FileText, () => switchPage('maklon'), view === 'maklon')}
+            {wide && <p className="px-2 pt-4 text-[11px] font-black tracking-widest text-slate-500">OPERASIONAL</p>}
+            {session.role !== 'gudang' && navItem('Produksi', Wheat, () => { setMaklonKind('gkp'); switchPage('maklon'); })}
+            {session.role !== 'gudang' && navItem('Mutasi', Truck, () => { setMaklonKind('kirim'); switchPage('maklon'); })}
+            {session.role !== 'maklon' && navItem('Penerimaan', Warehouse, () => switchPage('penerimaan'), view === 'penerimaan')}
+            {navItem('Tolakan', ShieldAlert, () => switchPage('monitoring'))}
+            {navItem('Laporan', ClipboardList, () => switchPage('maklon'), view === 'maklon')}
+            {navItem('Pengaturan', Settings, () => switchPage('settings'), view === 'settings')}
           </nav>
           <button
             aria-label="Keluar"
@@ -467,34 +469,68 @@ export function DashboardLayout({
             {wide && 'Keluar'}
           </button>
         </aside>
-        <div
-          ref={mapStage}
-          id="map"
-          tabIndex={-1}
-          className={
-            'relative min-w-0 flex-1 overflow-hidden [contain:layout]' +
-            (pseudoFullscreen ? ' fixed inset-0 z-[1500]' : '')
-          }
-        >
-          {reports ? (
-            <Suspense fallback={<p className="p-5">Memuat laporan…</p>}>
-              <Maklon key={session.role + session.sites.join()} session={session} />
-            </Suspense>
-          ) : (
-            children
-          )}
-          {fullscreen && (
-            <button
-              type="button"
-              title="Keluar layar penuh"
-              aria-label="Keluar layar penuh"
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#e7f5fa]">
+          {view === 'overview' && <div className="shrink-0 space-y-3 p-3 sm:p-5">
+            <div className="flex items-end justify-between gap-3">
+              <div><p className="text-xs font-black uppercase tracking-widest text-sky-800">{roles[session.role]}</p><h1 className="text-xl font-black sm:text-2xl">Dashboard Operasional</h1></div>
+              <button className={button + ' bg-white'} onClick={() => void refreshOverview()} aria-label="Muat ulang ringkasan">Muat ulang</button>
+            </div>
+            {overviewError && <p role="status" className="text-sm font-bold text-rose-700">{overviewError}</p>}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              {session.role !== 'gudang' && stat('Mitra', overview?.mills, Wheat, () => browse('Penggilingan'))}
+              {session.role !== 'gudang' && stat('PO aktif', overview?.activeOrders, FileText, () => switchPage('maklon'))}
+              {stat('Gudang', overview?.warehouses, Warehouse, () => browse('Gudang'))}
+              {stat('Gudang buka', overview?.openWarehouses, MapPin, () => switchPage('maklon'))}
+              {stat('Menunggu terima', overview?.pendingShipments, Truck, () => switchPage('maklon'))}
+              {stat('Tolakan', overview?.rejectedShipments, ShieldAlert, () => switchPage('monitoring'))}
+            </div>
+          </div>}
+          {view === 'monitoring' && <div className="h-full overflow-auto p-4 sm:p-6">
+            <h1 className="text-2xl font-black">Monitoring Operasional</h1>
+            <p className="mt-1 text-sm text-slate-600">Ringkasan transaksi sesuai akses {roles[session.role].toLowerCase()}.</p>
+            {overviewError && <p role="status" className="mt-3 text-rose-700">{overviewError}</p>}
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {stat('PO aktif', overview?.activeOrders, FileText, () => switchPage('maklon'))}
+              {stat('Pengiriman menunggu terima', overview?.pendingShipments, Truck, () => switchPage('maklon'))}
+              {stat('Pengiriman dengan tolakan', overview?.rejectedShipments, ShieldAlert, () => switchPage('maklon'))}
+              {stat('Gudang terbuka', overview?.openWarehouses, Warehouse, () => browse('Gudang'))}
+              {session.role === 'admin' && stat('Permohonan hapus', overview?.pendingRequests, Bell, () => switchPage('maklon'))}
+            </div>
+            <div className={panel + ' mt-6 max-w-5xl p-4'}>
+              <h2 className="text-lg font-black">Pengiriman yang perlu diperhatikan</h2>
+              {!overview?.alerts?.length && <p className="mt-3 text-sm text-slate-600">Belum ada pengiriman menunggu atau bertolakan.</p>}
+              <div className="mt-3 divide-y divide-slate-200">
+                {overview?.alerts?.map((item) => <button key={item.id} className="flex w-full flex-wrap items-center justify-between gap-2 py-3 text-left hover:bg-amber-50"
+                  onClick={() => switchPage(session.role === 'gudang' ? 'penerimaan' : 'maklon')}>
+                  <span><strong>PO {item.noPo}</strong><small className="block text-slate-600">{sites.find((site) => site.id === item.site)?.label} → {sites.find((site) => site.id === item.warehouse)?.label} · {item.date}</small></span>
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold">{item.status}</span>
+                </button>)}
+              </div>
+            </div>
+            <button className={button + ' mt-6 bg-amber-300'} onClick={() => void refreshOverview()}>Muat ulang data</button>
+          </div>}
+          {view === 'settings' && <div className="h-full overflow-auto p-4 sm:p-6">
+            <h1 className="text-2xl font-black">Pengaturan</h1>
+            <div className={panel + ' mt-5 max-w-lg space-y-3 p-5'}>
+              <p><span className="text-slate-600">Nama</span><strong className="block">{session.name}</strong></p>
+              <p><span className="text-slate-600">Peran</span><strong className="block">{roles[session.role]}</strong></p>
+              <p><span className="text-slate-600">Lokasi ditugaskan</span><strong className="block">{session.sites.length}</strong></p>
+              <button className={button + ' bg-sky-100'} onClick={() => setCompact(!compact)}>{compact ? 'Perluas sidebar' : 'Ciutkan sidebar'}</button>
+            </div>
+          </div>}
+          {(view === 'overview' || view === 'map' || view === 'maklon' || view === 'penerimaan') && <div
+            ref={mapStage} id="map" tabIndex={-1}
+            className={'relative min-h-0 min-w-0 flex-1 overflow-hidden [contain:layout]' +
+              (view === 'overview' ? ' mx-3 mb-3 rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_#0f172a] sm:mx-5 sm:mb-5' : '') +
+              (pseudoFullscreen ? ' fixed inset-0 z-[1500] m-0! rounded-none!' : '')}
+          >
+            {view === 'maklon' || view === 'penerimaan' ? <Suspense fallback={<p className="p-5">Memuat laporan…</p>}>
+              <Maklon key={session.role + session.sites.join() + view + maklonKind} session={session} mode={view === 'penerimaan' ? 'warehouse' : undefined} initialKind={maklonKind} />
+            </Suspense> : children}
+            {fullscreen && <button type="button" title="Keluar layar penuh" aria-label="Keluar layar penuh"
               className={button + ' absolute left-1/2 top-4 z-[545] -translate-x-1/2 bg-amber-300'}
-              onClick={() => void toggleFullscreen()}
-            >
-              <Minimize2 size={19} />
-              <span className="hidden sm:inline">Keluar layar penuh</span>
-            </button>
-          )}
+              onClick={() => void toggleFullscreen()}><Minimize2 size={19} /><span className="hidden sm:inline">Keluar layar penuh</span></button>}
+          </div>}
         </div>
       </div>
       {session.role === 'admin' && (
@@ -504,7 +540,7 @@ export function DashboardLayout({
           onKeyDown={(e) => e.stopPropagation()}
           className={panel + ' m-auto max-h-[90dvh] w-[min(94vw,680px)] p-5 backdrop:bg-slate-950/40'}
         >
-          {managing && <StaffPanel close={() => adminPanel.current?.close()} />}
+          {managing && <StaffPanel key={staffTab} initialTab={staffTab} close={() => adminPanel.current?.close()} />}
         </dialog>
       )}
       <dialog
@@ -539,7 +575,7 @@ export function DashboardLayout({
               className="flex w-full items-center justify-between gap-2 p-3 text-left text-sm font-bold hover:bg-amber-100"
               onClick={() => {
                 directory.current?.close();
-                switchPage(false);
+                switchPage('map');
                 focus(item);
               }}
             >

@@ -7,12 +7,12 @@ const field = 'rounded-xl border-2 bg-white p-2 text-sm min-w-0';
 const action =
   field +
   ' cursor-pointer bg-amber-300! font-bold shadow-[2px_2px_0_#0f172a] hover:bg-amber-200! disabled:opacity-50';
-export function StaffPanel({ close }: { close: () => void }) {
+export function StaffPanel({ close, initialTab = 'assignments' }: { close: () => void; initialTab?: 'assignments' | 'users' }) {
   const [directory, setDirectory] = useState<Directory>({ users: [], assignments: [] });
   const [site, setSite] = useState(sites[0].id);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(true);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(initialTab === 'users');
   const selected = sites.find((s) => s.id === site)!;
   const role = selected.kind === 'mill' ? 'maklon' : 'gudang';
   const assigned = directory.assignments.find((a) => a.site === site)?.uid || '';
