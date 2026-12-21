@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crosshair, Lock, MapPin, Unlock, X } from 'lucide-react';
 import type { KonaweBuildingLandmark } from '../data/konaweLandmarks';
+import sites from '../data/sites.json';
 
 interface MillInfoDialogProps {
   landmark: KonaweBuildingLandmark | null;
@@ -8,6 +9,7 @@ interface MillInfoDialogProps {
   onClose: () => void;
   onFocusLocation: (landmark: KonaweBuildingLandmark) => void;
   onToggleLock?: (label: string) => void;
+  canOpenReports?: boolean;
 }
 
 function getMillScaleDescription(label: string): string {
@@ -30,8 +32,10 @@ export const MillInfoDialog: React.FC<MillInfoDialogProps> = ({
   onClose,
   onFocusLocation,
   onToggleLock,
+  canOpenReports = false,
 }) => {
   if (!landmark) return null;
+  const site = sites.find((item) => item.kind === 'mill' && item.label === landmark.label);
 
   return (
     <aside
@@ -108,6 +112,7 @@ export const MillInfoDialog: React.FC<MillInfoDialogProps> = ({
 
       {/* Footer Actions */}
       <div className="flex items-center gap-2 border-t-2 border-slate-200 bg-amber-50/50 px-4 py-3 rounded-b-2xl">
+        {canOpenReports && site && <a href={'/dashboard/maklon?site=' + encodeURIComponent(site.id)} className="rounded-xl border-2 border-slate-900 bg-white px-3 py-2 text-xs font-extrabold hover:bg-amber-200">Laporan</a>}
         <button
           type="button"
           onClick={() => onFocusLocation(landmark)}

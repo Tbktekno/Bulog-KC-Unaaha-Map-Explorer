@@ -1,3 +1,4 @@
+import { installAccess } from './backend/access';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -77,6 +78,7 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   app.use(express.json({ limit: '2mb' }));
+  const adminOnly = installAccess(app);
 
   app.get('/api/landmarks-default', (_req, res) => {
     const stored = readStoredDefaults();
@@ -87,7 +89,7 @@ async function startServer() {
     res.json(stored);
   });
 
-  app.post('/api/landmarks-default', (req, res) => {
+  app.post('/api/landmarks-default', adminOnly, (req, res) => {
     const body = req.body as Partial<StoredPayload> | undefined;
     if (!body || !Array.isArray(body.landmarks) || body.landmarks.length === 0) {
       res.status(400).json({ error: 'Invalid landmarks payload' });
@@ -174,8 +176,9 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${port}`);
+  const host = process.env.FIREBASE_AUTH_EMULATOR_HOST ? '127.0.0.1' : '0.0.0.0';
+  app.listen(port, host, () => {
+    console.log(`Server listening on http://${host}:${port}`);
   });
 }
 

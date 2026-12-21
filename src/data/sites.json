@@ -1,0 +1,172 @@
+[
+  {
+    "id": "KC-001",
+    "label": "ARTA JAYA I",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-002",
+    "label": "JR PERKASA",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-003",
+    "label": "UD. SRI RESKI RAHAYU",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-004",
+    "label": "UD ARTA JAYA II",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-005",
+    "label": "UD. RISKY",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-006",
+    "label": "PP.CITAMAN",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-007",
+    "label": "PP. DUA PUTRA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-008",
+    "label": "PT.CAHAYA PANGAN LESTARI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-009",
+    "label": "PP. PUTRA PONOROGO",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-010",
+    "label": "SRG PEMDA KONAWE",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-011",
+    "label": "UD. SINAR SWASTIKA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-012",
+    "label": "UD. AGENG",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-013",
+    "label": "UD. MERTA JAGAD",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-014",
+    "label": "UD. SAMAENRE",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-015",
+    "label": "UD. MAKMUR ABADI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-016",
+    "label": "PP.MADAUNG",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-017",
+    "label": "PP. MERTA SARI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-018",
+    "label": "PP. PRATIWI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-019",
+    "label": "UD. UJUNG BULU",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-020",
+    "label": "UD. ER JAYA MAJU",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-021",
+    "label": "CV. GELORA TANI NUSANTARA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-022",
+    "label": "UD. USAHA KARYA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-023",
+    "label": "GD MATAIWOI",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-024",
+    "label": "CV. SINAR PERMAI",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-025",
+    "label": "GD MOWANGGU TOROALA",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-026",
+    "label": "PP. SRI MERTA NADI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-027",
+    "label": "PP. SRI BAYU REJEKI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-028",
+    "label": "PP. SRI WIRA NADI",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-029",
+    "label": "UD. DEWATA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-030",
+    "label": "UD. DWIPA JAYA",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-031",
+    "label": "KANTOR CABANG UNAAHA",
+    "kind": "office"
+  },
+  {
+    "id": "KC-032",
+    "label": "GD TUOY",
+    "kind": "warehouse"
+  },
+  {
+    "id": "KC-033",
+    "label": "UD. Sri amerta Bumi",
+    "kind": "mill"
+  },
+  {
+    "id": "KC-034",
+    "label": "UD. SRI REZKI",
+    "kind": "mill"
+  }
+]

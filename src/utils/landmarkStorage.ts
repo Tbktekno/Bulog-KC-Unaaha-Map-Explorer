@@ -127,7 +127,8 @@ export async function saveLandmarksAsDefault(
   }
 
   try {
-    const res = await fetch('/api/landmarks-default', {
+    const { internal } = await import('../firebaseClient');
+    const res = await internal('landmarks-default', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(snapshot),

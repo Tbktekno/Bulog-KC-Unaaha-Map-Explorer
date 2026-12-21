@@ -1,4 +1,5 @@
-import { DemoLogin, DashboardLayout } from "./components/Dashboard";
+import type { Session } from './access';
+import { StaffLogin, DashboardLayout } from "./components/Dashboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CloudTransitionOverlay } from './components/CloudTransitionOverlay';
 import { ControlDock, type AppViewMode } from './components/ControlDock';
@@ -68,14 +69,15 @@ function getCardinalLabel(headingDeg: number): string {
 }
 
 export default function App() {
-  const dashboard = window.location.pathname.replace(/\/+$/, '') === '/dashboard';
-  return dashboard
-    ? <DemoLogin>{logout => <MapExplorer logout={logout} />}</DemoLogin>
+  const internal = /^\/(login|dashboard)(\/|$)/.test(window.location.pathname);
+  return internal
+    ? <StaffLogin>{session => <MapExplorer session={session} />}</StaffLogin>
     : <MapExplorer />;
 }
 
-function MapExplorer({ logout }: { logout?: () => void }) {
-  const landing = !logout;
+function MapExplorer({ session }: { session?: Session }) {
+  const landing = !session;
+  const canManage = session?.role === 'admin';
   useEffect(() => {
     document.title = landing ? 'Peta 3D · BULOG KC Unaaha' : 'Dashboard BULOG KC Unaaha';
   }, [landing]);
@@ -199,24 +201,24 @@ function MapExplorer({ logout }: { logout?: () => void }) {
         localStorage.getItem(LANDMARK_POSITIONS_KEY) !== null ||
         localStorage.getItem(LANDMARK_LOCKED_KEY) !== null;
       const localUpdatedAt = getLocalSnapshotUpdatedAt();
-      if (!hasLocalOverrides || serverSnap.updatedAt > localUpdatedAt) {
+      if (!canManage || !hasLocalOverrides || serverSnap.updatedAt > localUpdatedAt) {
         const nextPos: LandmarkPositionMap = {};
         for (const lm of serverSnap.landmarks) {
           nextPos[lm.label] = { lat: lm.lat, lon: lm.lon };
         }
         setLandmarkPositions(nextPos);
         setLockedLandmarkLabels(serverSnap.lockedLabels);
-        if (!landing) persistLiveLandmarkState(nextPos, serverSnap.lockedLabels);
+        if (canManage) persistLiveLandmarkState(nextPos, serverSnap.lockedLabels);
       }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [canManage]);
 
   useEffect(() => {
-    if (!landing) persistLiveLandmarkState(landmarkPositions, lockedLandmarkLabels);
-  }, [landing, landmarkPositions, lockedLandmarkLabels]);
+    if (canManage) persistLiveLandmarkState(landmarkPositions, lockedLandmarkLabels);
+  }, [canManage, landmarkPositions, lockedLandmarkLabels]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -644,7 +646,7 @@ function MapExplorer({ logout }: { logout?: () => void }) {
           measureMode={measureMode}
           measurePoints={measurePoints}
           landmarks={landmarks}
-          landmarksLocked={landing}
+          landmarksLocked={!canManage}
           lockedLandmarkLabels={lockedLandmarkLabels}
           customPolygons={[]}
           selectedPoi={selectedPoi}
@@ -668,7 +670,7 @@ function MapExplorer({ logout }: { logout?: () => void }) {
           measureMode={measureMode}
           measurePoints={measurePoints}
           landmarks={landmarks}
-          landmarksLocked={landing}
+          landmarksLocked={!canManage}
           lockedLandmarkLabels={lockedLandmarkLabels}
           customPolygons={[]}
           selectedPoi={selectedPoi}
@@ -881,7 +883,7 @@ function MapExplorer({ logout }: { logout?: () => void }) {
       )}
 
       {/* Landmark Per-Point Lock & JSON/TXT Default Position Drawer */}
-      {!landing && <LandmarkLockPanel
+      {canManage && <LandmarkLockPanel
         open={showLockPanel}
         onClose={() => setShowLockPanel(false)}
         landmarks={landmarks}
@@ -904,11 +906,12 @@ function MapExplorer({ logout }: { logout?: () => void }) {
         <MillInfoDialog
           landmark={activeMillLandmark}
           isLocked={
-            landing || (!!activeMillLandmark && lockedLandmarkLabels.includes(activeMillLandmark.label))
+            !canManage || (!!activeMillLandmark && lockedLandmarkLabels.includes(activeMillLandmark.label))
           }
           onClose={() => setActiveMillLabel(null)}
           onFocusLocation={handleFocusLandmarkFromPanel}
-          onToggleLock={landing ? undefined : handleToggleLockLandmark}
+          onToggleLock={!canManage ? undefined : handleToggleLockLandmark}
+          canOpenReports={!landing && !!session && session.role !== 'gudang'}
         />
       )}
 
@@ -927,7 +930,7 @@ function MapExplorer({ logout }: { logout?: () => void }) {
         showDistancePanel={showDistancePanel}
         onToggleDistancePanel={handleToggleDistancePanel}
         showLockPanel={showLockPanel}
-        onToggleLockPanel={landing ? undefined : handleToggleLockPanel}
+        onToggleLockPanel={!canManage ? undefined : handleToggleLockPanel}
         lockedLandmarkCount={lockedLandmarkLabels.length}
         totalLandmarkCount={landmarks.length}
         measureMode={measureMode}
@@ -942,7 +945,7 @@ function MapExplorer({ logout }: { logout?: () => void }) {
     <>
       {activeScene === 'map' ? (
         landing ? mapContent :
-        <DashboardLayout locations={landmarks} focus={lm => handleFocusLandmarkFromPanel(lm, true)} logout={logout}>
+        <DashboardLayout locations={landmarks} focus={lm => handleFocusLandmarkFromPanel(lm, true)} session={session}>
           {mapContent}
         </DashboardLayout>
       ) : activeWarehouseLandmark && activeWarehouseDefinition ? (
